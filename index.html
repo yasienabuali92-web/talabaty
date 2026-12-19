@@ -23,7 +23,7 @@
 
   <footer class="bg-slate-900 text-slate-400 text-xs py-3 px-4 mt-10">
     <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
-      <span>© 2026 وصلها إكسبرس — GitHub Pages + Supabase Realtime</span>
+      <span>© 2026 وصلها إكسبرس — نظام الطلبات والتوصيل</span>
       <div class="flex items-center gap-3">
         <a href="#/customer" class="hover:text-white underline">الزبون</a>
         <a href="#/store" class="hover:text-white underline">المتجر</a>
@@ -122,6 +122,7 @@
         .subscribe();
     }
 
+    // ============== 1. صفحة الزبون ==============
     function renderCustomer() {
       const openStore = selectedStoreId ? state.stores.find(s => s.id === selectedStoreId) : null;
       const storeItems = openStore ? state.items.filter(i => i.store_id === openStore.id) : [];
@@ -163,24 +164,28 @@
                 ${openStore.is_open ? 'مفتوح الآن' : 'مغلق اليوم'}
               </span>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              ${storeItems.map(item => `
-                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col justify-between ${!item.available ? 'opacity-60' : ''}">
-                  <div>
-                    <div class="flex items-start justify-between gap-2">
-                      <h3 class="font-bold text-lg">${item.name}</h3>
-                      <span class="font-extrabold text-emerald-600 whitespace-nowrap">${item.price} ₪</span>
+            ${storeItems.length === 0 ? `
+              <div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm">لا توجد منتجات مضافة في هذا المتجر بعد.</div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                ${storeItems.map(item => `
+                  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col justify-between ${!item.available ? 'opacity-60' : ''}">
+                    <div>
+                      <div class="flex items-start justify-between gap-2">
+                        <h3 class="font-bold text-lg">${item.name}</h3>
+                        <span class="font-extrabold text-emerald-600 whitespace-nowrap">${item.price} ₪</span>
+                      </div>
+                      ${!item.available ? '<span class="inline-block mt-2 text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">غير متوفر حالياً</span>' : ''}
                     </div>
-                    ${!item.available ? '<span class="inline-block mt-2 text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">غير متوفر حالياً</span>' : ''}
+                    <button ${(!openStore.is_open || !item.available) ? 'disabled' : ''}
+                      onclick="addToCart('${openStore.id}', '${item.id}')"
+                      class="mt-4 w-full py-2.5 rounded-xl text-sm font-bold ${(!openStore.is_open || !item.available) ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
+                      ${!openStore.is_open ? 'المتجر مغلق' : (!item.available ? 'غير متوفر' : 'إضافة إلى السلة +')}
+                    </button>
                   </div>
-                  <button ${(!openStore.is_open || !item.available) ? 'disabled' : ''}
-                    onclick="addToCart('${openStore.id}', '${item.id}')"
-                    class="mt-4 w-full py-2.5 rounded-xl text-sm font-bold ${(!openStore.is_open || !item.available) ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
-                    ${!openStore.is_open ? 'المتجر مغلق' : (!item.available ? 'غير متوفر' : 'إضافة إلى السلة +')}
-                  </button>
-                </div>
-              `).join('')}
-            </div>
+                `).join('')}
+              </div>
+            `}
           ` : `
             <div class="bg-gradient-to-l from-emerald-600 to-teal-600 rounded-2xl p-6 text-white mb-6 shadow-md">
               <h2 class="text-2xl font-extrabold mb-1">شو نفسك تطلب اليوم؟</h2>
@@ -191,24 +196,30 @@
               </p>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-10">
-              ${state.stores.map(store => {
-                const count = state.items.filter(i => i.store_id === store.id).length;
-                return `
-                  <div onclick="selectedStoreId='${store.id}'; render();"
-                    class="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition cursor-pointer border border-slate-100">
-                    <div class="flex items-start justify-between">
-                      <div class="text-4xl bg-slate-50 p-3 rounded-2xl">${store.image}</div>
-                      <span class="px-3 py-1 rounded-full text-xs font-bold ${store.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
-                        ${store.is_open ? 'مفتوح' : 'مغلق'}
-                      </span>
+            ${state.stores.length === 0 ? `
+              <div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm mb-10">
+                لا توجد متاجر أو مطاعم مضافة حالياً.
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-10">
+                ${state.stores.map(store => {
+                  const count = state.items.filter(i => i.store_id === store.id).length;
+                  return `
+                    <div onclick="selectedStoreId='${store.id}'; render();"
+                      class="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition cursor-pointer border border-slate-100">
+                      <div class="flex items-start justify-between">
+                        <div class="text-4xl bg-slate-50 p-3 rounded-2xl">${store.image}</div>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold ${store.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                          ${store.is_open ? 'مفتوح' : 'مغلق'}
+                        </span>
+                      </div>
+                      <h4 class="text-lg font-extrabold mt-4">${store.name}</h4>
+                      <p class="text-sm text-slate-500">${store.category} • ${count} أصناف</p>
                     </div>
-                    <h4 class="text-lg font-extrabold mt-4">${store.name}</h4>
-                    <p class="text-sm text-slate-500">${store.category} • ${count} أصناف</p>
-                  </div>
-                `;
-              }).join('')}
-            </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
 
             ${state.orders.length > 0 ? `
               <h3 class="text-lg font-extrabold mb-3">متابعة الطلبات المباشرة</h3>
@@ -271,8 +282,25 @@
       `;
     }
 
+    // ============== 2. صفحة المتجر والمطعم ==============
     function renderStore() {
-      if (!state.stores.length) return '<div class="p-8 text-center">لا توجد متاجر.</div>';
+      if (!state.stores.length) {
+        return `
+          <header class="bg-blue-700 text-white">
+            <div class="max-w-6xl mx-auto px-4 py-4">
+              <h1 class="text-xl font-extrabold">🏪 لوحة المتجر والمطعم</h1>
+            </div>
+          </header>
+          <main class="max-w-3xl mx-auto px-4 py-12">
+            <div class="bg-white rounded-2xl p-8 text-center shadow-sm">
+              <p class="text-lg font-bold text-slate-700 mb-2">لا توجد متاجر مضافة بعد</p>
+              <p class="text-sm text-slate-500 mb-4">أضف متجراً جديداً من صفحة الإدارة أولاً، ثم عد هنا لإضافة منتجاته وإدارة طلباته.</p>
+              <a href="#/admin" class="inline-block bg-slate-800 hover:bg-slate-900 text-white px-5 py-2.5 rounded-xl text-sm font-bold">الذهاب لصفحة الإدارة</a>
+            </div>
+          </main>
+        `;
+      }
+
       const store = state.stores.find(s => s.id === (window._storeId || state.stores[0].id)) || state.stores[0];
       const storeItems = state.items.filter(i => i.store_id === store.id);
       const storeOrders = state.orders.filter(o => o.store_id === store.id);
@@ -283,7 +311,7 @@
             <h1 class="text-xl font-extrabold">🏪 لوحة المتجر والمطعم</h1>
             <div class="flex items-center gap-3">
               <select onchange="window._storeId=this.value; render();" class="text-slate-800 text-sm font-bold rounded-xl px-3 py-2">
-                ${state.stores.map(s => `<option value="${s.id}" ${s.id === store.id ? 'selected' : ''}>${s.name}</option>`).join('')}
+                ${state.stores.map(s => `<option value="${s.id}" ${s.id === store.id ? 'selected' : ''}>${s.image} ${s.name}</option>`).join('')}
               </select>
               <button onclick="toggleStoreOpen('${store.id}', ${!store.is_open})"
                 class="px-4 py-2 rounded-xl text-sm font-extrabold ${store.is_open ? 'bg-emerald-500' : 'bg-rose-500'}">
@@ -295,51 +323,57 @@
         <main class="max-w-6xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section class="bg-white rounded-2xl p-5 shadow-sm">
             <h2 class="text-lg font-extrabold mb-4">الطلبات الواردة (${storeOrders.length})</h2>
-            <div class="space-y-3">
-              ${storeOrders.map(o => {
-                const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
-                return `
-                  <div class="border rounded-xl p-4">
-                    <div class="flex justify-between mb-1">
-                      <span class="font-extrabold">#${o.order_code} — ${o.customer_name}</span>
-                      <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+            ${storeOrders.length === 0 ? `<p class="text-slate-400 text-sm py-6 text-center">لا توجد طلبات واردة حالياً.</p>` : `
+              <div class="space-y-3">
+                ${storeOrders.map(o => {
+                  const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+                  return `
+                    <div class="border rounded-xl p-4">
+                      <div class="flex justify-between mb-1">
+                        <span class="font-extrabold">#${o.order_code} — ${o.customer_name}</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                      </div>
+                      <p class="text-xs text-slate-500 mb-2">${(o.items || []).map(i => `${i.name} ×${i.qty}`).join(' | ')}</p>
+                      <div class="flex gap-2">
+                        ${o.status === 'pending' ? `<button onclick="updateOrderStatus(${o.id}, 'preparing')" class="bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">قبول والتحضير</button>` : ''}
+                        ${o.status === 'preparing' ? `<button onclick="updateOrderStatus(${o.id}, 'ready')" class="bg-purple-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">جاهز للتوصيل</button>` : ''}
+                      </div>
                     </div>
-                    <p class="text-xs text-slate-500 mb-2">${(o.items || []).map(i => `${i.name} ×${i.qty}`).join(' | ')}</p>
-                    <div class="flex gap-2">
-                      ${o.status === 'pending' ? `<button onclick="updateOrderStatus(${o.id}, 'preparing')" class="bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">قبول والتحضير</button>` : ''}
-                      ${o.status === 'preparing' ? `<button onclick="updateOrderStatus(${o.id}, 'ready')" class="bg-purple-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">جاهز للتوصيل</button>` : ''}
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
           </section>
           <section class="bg-white rounded-2xl p-5 shadow-sm">
-            <h2 class="text-lg font-extrabold mb-4">إدارة الأصناف</h2>
+            <h2 class="text-lg font-extrabold mb-4">إدارة منتجات: ${store.name}</h2>
             <div class="flex gap-2 mb-4">
-              <input id="new-item-name" type="text" placeholder="اسم الصنف" class="flex-1 border rounded-xl px-3 py-2 text-sm" />
-              <input id="new-item-price" type="number" placeholder="السعر" class="w-24 border rounded-xl px-3 py-2 text-sm" />
-              <button onclick="addStoreItem('${store.id}')" class="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold">إضافة</button>
+              <input id="new-item-name" type="text" placeholder="اسم المنتج الجديد" class="flex-1 border rounded-xl px-3 py-2 text-sm" />
+              <input id="new-item-price" type="number" placeholder="السعر ₪" class="w-24 border rounded-xl px-3 py-2 text-sm" />
+              <button onclick="addStoreItem('${store.id}')" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-bold">إضافة</button>
             </div>
-            <div class="space-y-2">
-              ${storeItems.map(item => `
-                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl gap-2">
-                  <span class="font-bold text-sm">${item.name}</span>
-                  <div class="flex items-center gap-2">
-                    <input type="number" value="${item.price}" onchange="updateItemPrice('${item.id}', this.value)" class="w-20 border rounded-lg px-2 py-1 text-xs font-bold text-center" />
-                    <button onclick="toggleItemAvail('${item.id}', ${!item.available})"
-                      class="px-3 py-1 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
-                      ${item.available ? 'متوفر' : 'غير متوفر'}
-                    </button>
+            ${storeItems.length === 0 ? `<p class="text-slate-400 text-sm py-6 text-center">لم تتم إضافة منتجات لهذا المتجر بعد.</p>` : `
+              <div class="space-y-2">
+                ${storeItems.map(item => `
+                  <div class="flex flex-wrap items-center justify-between bg-slate-50 p-3 rounded-xl gap-2">
+                    <span class="font-bold text-sm">${item.name}</span>
+                    <div class="flex items-center gap-2">
+                      <input type="number" value="${item.price}" onchange="updateItemPrice('${item.id}', this.value)" class="w-20 border rounded-lg px-2 py-1 text-xs font-bold text-center" />
+                      <button onclick="toggleItemAvail('${item.id}', ${!item.available})"
+                        class="px-3 py-1 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                        ${item.available ? 'متوفر' : 'غير متوفر'}
+                      </button>
+                      <button onclick="deleteStoreItem('${item.id}')" class="px-2 py-1 rounded-lg text-xs font-bold bg-slate-200 hover:bg-rose-200 text-slate-700">حذف</button>
+                    </div>
                   </div>
-                </div>
-              `).join('')}
-            </div>
+                `).join('')}
+              </div>
+            `}
           </section>
         </main>
       `;
     }
 
+    // ============== 3. صفحة عامل التوصيل ==============
     function renderDriver() {
       return `
         <header class="bg-indigo-700 text-white">
@@ -348,7 +382,9 @@
           </div>
         </header>
         <main class="max-w-5xl mx-auto px-4 py-6 space-y-4">
-          ${state.orders.map(o => {
+          ${state.orders.length === 0 ? `
+            <div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm">لا توجد طلبات توصيل حالياً.</div>
+          ` : state.orders.map(o => {
             const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
             return `
               <div class="bg-white rounded-2xl p-5 shadow-sm">
@@ -374,6 +410,7 @@
       `;
     }
 
+    // ============== 4. صفحة الإدارة (مع إضافة وحذف المتاجر) ==============
     function renderAdmin() {
       const totalSales = state.orders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
       return `
@@ -388,6 +425,37 @@
             <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">المتاجر</div><div class="text-3xl font-extrabold">${state.stores.length}</div></div>
             <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">المبيعات</div><div class="text-3xl font-extrabold text-emerald-600">${totalSales} ₪</div></div>
           </div>
+
+          <section class="bg-white p-6 rounded-2xl shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">إضافة متجر أو مطعم جديد</h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <input id="new-store-name" type="text" placeholder="اسم المتجر / المطعم" class="border rounded-xl px-3 py-2 text-sm md:col-span-2" />
+              <select id="new-store-cat" class="border rounded-xl px-3 py-2 text-sm">
+                <option value="مطعم">مطعم</option>
+                <option value="متجر">متجر</option>
+                <option value="حلويات">حلويات</option>
+                <option value="سوبرماركت">سوبرماركت</option>
+                <option value="صيدلية">صيدلية</option>
+              </select>
+              <button onclick="addNewStore()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-bold">+ إضافة المتجر</button>
+            </div>
+
+            <div class="mt-5 space-y-2">
+              ${state.stores.length === 0 ? `<p class="text-sm text-slate-400">لا توجد متاجر مضافة حالياً.</p>` : state.stores.map(s => {
+                const count = state.items.filter(i => i.store_id === s.id).length;
+                return `
+                  <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl">
+                    <div class="font-bold text-sm">${s.image} ${s.name} <span class="text-xs text-slate-500 font-normal">(${s.category} • ${count} أصناف)</span></div>
+                    <div class="flex items-center gap-2">
+                      <a href="#/store" onclick="window._storeId='${s.id}'" class="bg-blue-100 text-blue-700 px-3 py-1 rounded-lg text-xs font-bold">إدارة المنتجات</a>
+                      <button onclick="deleteStore('${s.id}')" class="bg-rose-100 text-rose-700 px-3 py-1 rounded-lg text-xs font-bold">حذف</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
           <section class="bg-white p-6 rounded-2xl shadow-sm">
             <h2 class="text-lg font-extrabold mb-4">إعدادات التوصيل</h2>
             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -408,6 +476,7 @@
       `;
     }
 
+    // ============== الدوال ==============
     function addToCart(storeId, itemId) {
       const store = state.stores.find(s => s.id === storeId);
       const item = state.items.find(i => i.id === itemId);
@@ -450,6 +519,34 @@
       await fetchAllData();
     }
 
+    async function addNewStore() {
+      const name = document.getElementById('new-store-name').value.trim();
+      const category = document.getElementById('new-store-cat').value;
+      if (!name) return showToast('يرجى كتابة اسم المتجر', 'bg-rose-600');
+      const icons = { 'مطعم': '🍽️', 'متجر': '🏪', 'حلويات': '🍰', 'سوبرماركت': '🛒', 'صيدلية': '💊' };
+      const id = 's' + Date.now();
+      const { error } = await db.from('stores').insert({
+        id,
+        name,
+        category,
+        image: icons[category] || '🏪',
+        is_open: true
+      });
+      if (error) return showToast('تعذر إضافة المتجر: ' + error.message, 'bg-rose-600');
+      window._storeId = id;
+      showToast(`تمت إضافة "${name}" بنجاح!`);
+      await fetchAllData();
+    }
+
+    async function deleteStore(storeId) {
+      if (!confirm('هل تريد حذف هذا المتجر وجميع منتجاته؟')) return;
+      const { error } = await db.from('stores').delete().eq('id', storeId);
+      if (error) return showToast('تعذر حذف المتجر (قد تكون هناك طلبات مرتبطة به)', 'bg-rose-600');
+      if (window._storeId === storeId) window._storeId = null;
+      showToast('تم حذف المتجر');
+      await fetchAllData();
+    }
+
     async function toggleStoreOpen(storeId, isOpen) {
       await db.from('stores').update({ is_open: isOpen }).eq('id', storeId);
       await fetchAllData();
@@ -458,13 +555,23 @@
     async function addStoreItem(storeId) {
       const name = document.getElementById('new-item-name').value.trim();
       const price = Number(document.getElementById('new-item-price').value);
-      if (!name || isNaN(price)) return;
-      await db.from('menu_items').insert({ id: 'i' + Date.now(), store_id: storeId, name, price, available: true });
+      if (!name || isNaN(price)) return showToast('أدخل اسم المنتج والسعر', 'bg-rose-600');
+      const { error } = await db.from('menu_items').insert({ id: 'i' + Date.now(), store_id: storeId, name, price, available: true });
+      if (error) return showToast('تعذر إضافة المنتج: ' + error.message, 'bg-rose-600');
+      showToast('تمت إضافة المنتج!');
+      await fetchAllData();
+    }
+
+    async function deleteStoreItem(itemId) {
+      const { error } = await db.from('menu_items').delete().eq('id', itemId);
+      if (error) return showToast('تعذر حذف المنتج', 'bg-rose-600');
+      showToast('تم حذف المنتج');
       await fetchAllData();
     }
 
     async function updateItemPrice(itemId, price) {
       await db.from('menu_items').update({ price: Number(price) || 0 }).eq('id', itemId);
+      showToast('تم تحديث السعر');
     }
 
     async function toggleItemAvail(itemId, available) {
