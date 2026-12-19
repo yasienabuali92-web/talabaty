@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>وصلها إكسبرس - نظام الطلبات والتوصيل</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Cairo', sans-serif; }
+    .toast-enter { animation: slideIn 0.25s ease-out forwards; }
+    @keyframes slideIn {
+      from { transform: translateY(-16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <div id="toast-container" class="fixed top-4 left-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+  <div id="app" class="flex-1"></div>
+
+  <footer class="bg-slate-900 text-slate-400 text-xs py-3 px-4 mt-10">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <span>© 2026 وصلها إكسبرس — GitHub Pages + Supabase Realtime</span>
+      <div class="flex items-center gap-3">
+        <a href="#/customer" class="hover:text-white underline">الزبون</a>
+        <a href="#/store" class="hover:text-white underline">المتجر</a>
+        <a href="#/driver" class="hover:text-white underline">عامل التوصيل</a>
+        <a href="#/admin" class="hover:text-white underline">الإدارة</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const SUPABASE_URL = 'https://jkaqqhmxsefsmfhzuslx.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_SgXhnWz6P2iGd5FAzZCbgA_D59PXWLu';
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let state = {
+      settings: { base_fee: 10, threshold: 80, discounted_fee: 0, payer: 'customer' },
+      stores: [],
+      items: [],
+      orders: [],
+      loading: true,
+      errorMsg: ''
+    };
+
+    let cart = [];
+    let selectedStoreId = null;
+
+    const STATUS_LABELS = {
+      pending: { text: 'بانتظار موافقة المتجر', cls: 'bg-amber-100 text-amber-800' },
+      preparing: { text: 'قيد التحضير', cls: 'bg-blue-100 text-blue-800' },
+      ready: { text: 'جاهز للاستلام', cls: 'bg-purple-100 text-purple-800' },
+      delivering: { text: 'قيد التوصيل', cls: 'bg-indigo-100 text-indigo-800' },
+      delivered: { text: 'تم التسليم', cls: 'bg-emerald-100 text-emerald-800' }
+    };
+
+    function showToast(msg, color = 'bg-emerald-600') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `toast-enter ${color} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function getRoute() {
+      const hash = window.location.hash.replace('#/', '').replace('#', '').trim();
+      if (['store', 'driver', 'admin'].includes(hash)) return hash;
+      return 'customer';
+    }
+
+    function calcDelivery(subtotal, settings) {
+      const fee = subtotal >= Number(settings.threshold) ? Number(settings.discounted_fee) : Number(settings.base_fee);
+      const customerFee = settings.payer === 'customer' ? fee : 0;
+      return { fee, customerFee, customerTotal: subtotal + customerFee };
+    }
+
+    async function fetchAllData() {
+      try {
+        const [sRes, stRes, iRes, oRes] = await Promise.all([
+          db.from('settings').select('*').eq('id', 1).single(),
+          db.from('stores').select('*').order('name'),
+          db.from('menu_items').select('*').order('name'),
+          db.from('orders').select('*').order('id', { ascending: false })
+        ]);
+
+        const firstErr = sRes.error || stRes.error || iRes.error || oRes.error;
+        if (firstErr) {
+          state.errorMsg = firstErr.message || 'تعذر قراءة البيانات من Supabase';
+        } else {
+          state.errorMsg = '';
+        }
+
+        if (sRes.data) state.settings = sRes.data;
+        if (stRes.data) state.stores = stRes.data;
+        if (iRes.data) state.items = iRes.data;
+        if (oRes.data) state.orders = oRes.data;
+      } catch (e) {
+        state.errorMsg = e.message || 'حدث خطأ في الاتصال';
+      } finally {
+        state.loading = false;
+        render();
+      }
+    }
+
+    function subscribeRealtime() {
+      db.channel('orders-live-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+          if (payload.eventType === 'INSERT') {
+            showToast(`طلب جديد #${payload.new.order_code} من ${payload.new.store_name}`);
+          }
+          fetchAllData();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, fetchAllData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, fetchAllData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, fetchAllData)
+        .subscribe();
+    }
+
+    function renderCustomer() {
+      const openStore = selectedStoreId ? state.stores.find(s => s.id === selectedStoreId) : null;
+      const storeItems = openStore ? state.items.filter(i => i.store_id === openStore.id) : [];
+      const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+      const delivery = calcDelivery(subtotal, state.settings);
+
+      return `
+        <header class="bg-white shadow-sm sticky top-0 z-30">
+          <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="selectedStoreId=null; render();">
+              <span class="text-2xl">🛵</span>
+              <div>
+                <h1 class="text-xl font-extrabold text-emerald-600 leading-tight">وصلها إكسبرس</h1>
+                <p class="text-xs text-slate-500">اطلب من أفضل المطاعم والمتاجر</p>
+              </div>
+            </div>
+            <button onclick="document.getElementById('cart-modal').classList.remove('hidden')"
+              class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow">
+              <span>السلة</span>
+              <span class="bg-white text-emerald-700 rounded-full px-2 py-0.5 text-xs font-extrabold">${cart.reduce((a,b)=>a+b.qty,0)}</span>
+            </button>
+          </div>
+        </header>
+
+        <main class="max-w-6xl mx-auto px-4 py-6">
+          ${openStore ? `
+            <button onclick="selectedStoreId=null; render();" class="mb-4 text-sm font-bold text-emerald-600 hover:underline">
+              ← العودة إلى جميع المتاجر والمطاعم
+            </button>
+            <div class="bg-white rounded-2xl p-6 shadow-sm mb-6 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <div class="text-5xl">${openStore.image}</div>
+                <div>
+                  <h2 class="text-2xl font-extrabold">${openStore.name}</h2>
+                  <p class="text-slate-500 text-sm">${openStore.category}</p>
+                </div>
+              </div>
+              <span class="px-3 py-1 rounded-full text-xs font-bold ${openStore.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                ${openStore.is_open ? 'مفتوح الآن' : 'مغلق اليوم'}
+              </span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${storeItems.map(item => `
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col justify-between ${!item.available ? 'opacity-60' : ''}">
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <h3 class="font-bold text-lg">${item.name}</h3>
+                      <span class="font-extrabold text-emerald-600 whitespace-nowrap">${item.price} ₪</span>
+                    </div>
+                    ${!item.available ? '<span class="inline-block mt-2 text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">غير متوفر حالياً</span>' : ''}
+                  </div>
+                  <button ${(!openStore.is_open || !item.available) ? 'disabled' : ''}
+                    onclick="addToCart('${openStore.id}', '${item.id}')"
+                    class="mt-4 w-full py-2.5 rounded-xl text-sm font-bold ${(!openStore.is_open || !item.available) ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
+                    ${!openStore.is_open ? 'المتجر مغلق' : (!item.available ? 'غير متوفر' : 'إضافة إلى السلة +')}
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="bg-gradient-to-l from-emerald-600 to-teal-600 rounded-2xl p-6 text-white mb-6 shadow-md">
+              <h2 class="text-2xl font-extrabold mb-1">شو نفسك تطلب اليوم؟</h2>
+              <p class="text-emerald-100 text-sm">
+                ${state.settings.payer === 'store'
+                  ? 'التوصيل مجاني على الزبون! (مدفوع من المتجر)'
+                  : `رسوم التوصيل ${state.settings.base_fee} ₪ — وتصبح ${state.settings.discounted_fee} ₪ عند الطلب بقيمة ${state.settings.threshold} ₪ فأكثر.`}
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-10">
+              ${state.stores.map(store => {
+                const count = state.items.filter(i => i.store_id === store.id).length;
+                return `
+                  <div onclick="selectedStoreId='${store.id}'; render();"
+                    class="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition cursor-pointer border border-slate-100">
+                    <div class="flex items-start justify-between">
+                      <div class="text-4xl bg-slate-50 p-3 rounded-2xl">${store.image}</div>
+                      <span class="px-3 py-1 rounded-full text-xs font-bold ${store.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                        ${store.is_open ? 'مفتوح' : 'مغلق'}
+                      </span>
+                    </div>
+                    <h4 class="text-lg font-extrabold mt-4">${store.name}</h4>
+                    <p class="text-sm text-slate-500">${store.category} • ${count} أصناف</p>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            ${state.orders.length > 0 ? `
+              <h3 class="text-lg font-extrabold mb-3">متابعة الطلبات المباشرة</h3>
+              <div class="space-y-3">
+                ${state.orders.map(o => {
+                  const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+                  return `
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div class="font-bold">#${o.order_code} — ${o.store_name}</div>
+                        <div class="text-xs text-slate-500">${(o.items || []).map(i => `${i.name} (×${i.qty})`).join('، ')}</div>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <span class="font-extrabold text-emerald-600">${o.customer_total} ₪</span>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          `}
+        </main>
+
+        <div id="cart-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-xl font-extrabold">سلة الطلب</h3>
+              <button onclick="document.getElementById('cart-modal').classList.add('hidden')" class="text-slate-400 text-2xl">×</button>
+            </div>
+            ${cart.length === 0 ? `<p class="text-slate-500 text-center py-8">سلتك فارغة حالياً.</p>` : `
+              <div class="space-y-2.5 max-h-56 overflow-y-auto mb-4">
+                ${cart.map((item, idx) => `
+                  <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
+                    <div>
+                      <div class="font-bold text-sm">${item.name}</div>
+                      <div class="text-xs text-slate-500">${item.price} ₪ × ${item.qty}</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button onclick="changeQty(${idx}, -1)" class="w-7 h-7 bg-white border rounded-lg font-bold">-</button>
+                      <span class="text-sm font-bold">${item.qty}</span>
+                      <button onclick="changeQty(${idx}, 1)" class="w-7 h-7 bg-white border rounded-lg font-bold">+</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="border-t pt-3 space-y-1 text-sm">
+                <div class="flex justify-between"><span>المنتجات:</span><span class="font-bold">${subtotal} ₪</span></div>
+                <div class="flex justify-between"><span>التوصيل (${state.settings.payer === 'store' ? 'على المتجر' : 'على الزبون'}):</span><span class="font-bold">${delivery.customerFee} ₪</span></div>
+                <div class="flex justify-between text-base font-extrabold text-emerald-700 pt-1"><span>الإجمالي:</span><span>${delivery.customerTotal} ₪</span></div>
+              </div>
+              <div class="mt-4 space-y-2">
+                <input id="cust-name" type="text" placeholder="الاسم الكامل" class="w-full border rounded-xl px-3 py-2 text-sm" />
+                <input id="cust-addr" type="text" placeholder="عنوان التوصيل" class="w-full border rounded-xl px-3 py-2 text-sm" />
+                <button onclick="placeOrder()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold">إرسال الطلب</button>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStore() {
+      if (!state.stores.length) return '<div class="p-8 text-center">لا توجد متاجر.</div>';
+      const store = state.stores.find(s => s.id === (window._storeId || state.stores[0].id)) || state.stores[0];
+      const storeItems = state.items.filter(i => i.store_id === store.id);
+      const storeOrders = state.orders.filter(o => o.store_id === store.id);
+
+      return `
+        <header class="bg-blue-700 text-white">
+          <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-xl font-extrabold">🏪 لوحة المتجر والمطعم</h1>
+            <div class="flex items-center gap-3">
+              <select onchange="window._storeId=this.value; render();" class="text-slate-800 text-sm font-bold rounded-xl px-3 py-2">
+                ${state.stores.map(s => `<option value="${s.id}" ${s.id === store.id ? 'selected' : ''}>${s.name}</option>`).join('')}
+              </select>
+              <button onclick="toggleStoreOpen('${store.id}', ${!store.is_open})"
+                class="px-4 py-2 rounded-xl text-sm font-extrabold ${store.is_open ? 'bg-emerald-500' : 'bg-rose-500'}">
+                ${store.is_open ? '🟢 مفتوح اليوم' : '🔴 مغلق اليوم'}
+              </button>
+            </div>
+          </div>
+        </header>
+        <main class="max-w-6xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <section class="bg-white rounded-2xl p-5 shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">الطلبات الواردة (${storeOrders.length})</h2>
+            <div class="space-y-3">
+              ${storeOrders.map(o => {
+                const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+                return `
+                  <div class="border rounded-xl p-4">
+                    <div class="flex justify-between mb-1">
+                      <span class="font-extrabold">#${o.order_code} — ${o.customer_name}</span>
+                      <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-2">${(o.items || []).map(i => `${i.name} ×${i.qty}`).join(' | ')}</p>
+                    <div class="flex gap-2">
+                      ${o.status === 'pending' ? `<button onclick="updateOrderStatus(${o.id}, 'preparing')" class="bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">قبول والتحضير</button>` : ''}
+                      ${o.status === 'preparing' ? `<button onclick="updateOrderStatus(${o.id}, 'ready')" class="bg-purple-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">جاهز للتوصيل</button>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+          <section class="bg-white rounded-2xl p-5 shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">إدارة الأصناف</h2>
+            <div class="flex gap-2 mb-4">
+              <input id="new-item-name" type="text" placeholder="اسم الصنف" class="flex-1 border rounded-xl px-3 py-2 text-sm" />
+              <input id="new-item-price" type="number" placeholder="السعر" class="w-24 border rounded-xl px-3 py-2 text-sm" />
+              <button onclick="addStoreItem('${store.id}')" class="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold">إضافة</button>
+            </div>
+            <div class="space-y-2">
+              ${storeItems.map(item => `
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl gap-2">
+                  <span class="font-bold text-sm">${item.name}</span>
+                  <div class="flex items-center gap-2">
+                    <input type="number" value="${item.price}" onchange="updateItemPrice('${item.id}', this.value)" class="w-20 border rounded-lg px-2 py-1 text-xs font-bold text-center" />
+                    <button onclick="toggleItemAvail('${item.id}', ${!item.available})"
+                      class="px-3 py-1 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                      ${item.available ? 'متوفر' : 'غير متوفر'}
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        </main>
+      `;
+    }
+
+    function renderDriver() {
+      return `
+        <header class="bg-indigo-700 text-white">
+          <div class="max-w-5xl mx-auto px-4 py-4">
+            <h1 class="text-xl font-extrabold">🛵 صفحة عامل التوصيل</h1>
+          </div>
+        </header>
+        <main class="max-w-5xl mx-auto px-4 py-6 space-y-4">
+          ${state.orders.map(o => {
+            const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+            return `
+              <div class="bg-white rounded-2xl p-5 shadow-sm">
+                <div class="flex justify-between mb-2">
+                  <h3 class="font-extrabold">#${o.order_code} — ${o.store_name}</h3>
+                  <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                </div>
+                <p class="text-sm text-slate-600 mb-3">${o.customer_name} • ${o.address}</p>
+                <div class="bg-slate-50 p-3 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                  <div class="text-sm font-bold">
+                    المطلوب تحصيله: <span class="text-emerald-700">${o.customer_total} ₪</span>
+                    <span class="text-xs text-slate-500 block">${o.payer === 'store' ? 'التوصيل على المتجر' : `شامل التوصيل (${o.delivery_fee} ₪)`}</span>
+                  </div>
+                  <div class="flex gap-2">
+                    ${o.status !== 'delivering' && o.status !== 'delivered' ? `<button onclick="updateOrderStatus(${o.id}, 'delivering')" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold">بدء التوصيل</button>` : ''}
+                    ${o.status === 'delivering' ? `<button onclick="updateOrderStatus(${o.id}, 'delivered')" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold">تم التسليم</button>` : ''}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </main>
+      `;
+    }
+
+    function renderAdmin() {
+      const totalSales = state.orders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+      return `
+        <header class="bg-slate-800 text-white">
+          <div class="max-w-6xl mx-auto px-4 py-4">
+            <h1 class="text-xl font-extrabold">⚙️ لوحة تحكم الإدارة</h1>
+          </div>
+        </header>
+        <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">الطلبات</div><div class="text-3xl font-extrabold">${state.orders.length}</div></div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">المتاجر</div><div class="text-3xl font-extrabold">${state.stores.length}</div></div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">المبيعات</div><div class="text-3xl font-extrabold text-emerald-600">${totalSales} ₪</div></div>
+          </div>
+          <section class="bg-white p-6 rounded-2xl shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">إعدادات التوصيل</h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div><label class="text-xs font-bold block mb-1">السعر الأساسي</label><input id="adm-base" type="number" value="${state.settings.base_fee}" class="w-full border rounded-xl px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-bold block mb-1">الحد الأدنى</label><input id="adm-thresh" type="number" value="${state.settings.threshold}" class="w-full border rounded-xl px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-bold block mb-1">السعر بعد الحد</label><input id="adm-disc" type="number" value="${state.settings.discounted_fee}" class="w-full border rounded-xl px-3 py-2 text-sm" /></div>
+              <div>
+                <label class="text-xs font-bold block mb-1">الدافع</label>
+                <select id="adm-payer" class="w-full border rounded-xl px-3 py-2 text-sm">
+                  <option value="customer" ${state.settings.payer === 'customer' ? 'selected' : ''}>الزبون</option>
+                  <option value="store" ${state.settings.payer === 'store' ? 'selected' : ''}>المتجر</option>
+                </select>
+              </div>
+            </div>
+            <button onclick="saveAdminSettings()" class="mt-4 bg-slate-800 text-white px-6 py-2.5 rounded-xl text-sm font-bold">حفظ الإعدادات</button>
+          </section>
+        </main>
+      `;
+    }
+
+    function addToCart(storeId, itemId) {
+      const store = state.stores.find(s => s.id === storeId);
+      const item = state.items.find(i => i.id === itemId);
+      if (cart.length > 0 && cart[0].storeId !== storeId) cart = [];
+      const found = cart.find(c => c.id === itemId);
+      if (found) found.qty += 1;
+      else cart.push({ id: item.id, name: item.name, price: Number(item.price), qty: 1, storeId, storeName: store.name });
+      showToast(`تمت إضافة "${item.name}"`);
+      render();
+    }
+
+    function changeQty(idx, delta) {
+      cart[idx].qty += delta;
+      if (cart[idx].qty <= 0) cart.splice(idx, 1);
+      render();
+    }
+
+    async function placeOrder() {
+      if (!cart.length) return;
+      const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const delivery = calcDelivery(subtotal, state.settings);
+      const payload = {
+        order_code: String(Math.floor(1000 + Math.random() * 9000)),
+        store_id: cart[0].storeId,
+        store_name: cart[0].storeName,
+        customer_name: document.getElementById('cust-name').value.trim() || 'زبون',
+        address: document.getElementById('cust-addr').value.trim() || 'غير محدد',
+        items: cart,
+        subtotal,
+        delivery_fee: delivery.fee,
+        payer: state.settings.payer,
+        customer_total: delivery.customerTotal,
+        status: 'pending'
+      };
+      const { error } = await db.from('orders').insert(payload);
+      if (error) return showToast('تعذر إرسال الطلب', 'bg-rose-600');
+      cart = [];
+      selectedStoreId = null;
+      showToast('تم إرسال الطلب بنجاح!');
+      await fetchAllData();
+    }
+
+    async function toggleStoreOpen(storeId, isOpen) {
+      await db.from('stores').update({ is_open: isOpen }).eq('id', storeId);
+      await fetchAllData();
+    }
+
+    async function addStoreItem(storeId) {
+      const name = document.getElementById('new-item-name').value.trim();
+      const price = Number(document.getElementById('new-item-price').value);
+      if (!name || isNaN(price)) return;
+      await db.from('menu_items').insert({ id: 'i' + Date.now(), store_id: storeId, name, price, available: true });
+      await fetchAllData();
+    }
+
+    async function updateItemPrice(itemId, price) {
+      await db.from('menu_items').update({ price: Number(price) || 0 }).eq('id', itemId);
+    }
+
+    async function toggleItemAvail(itemId, available) {
+      await db.from('menu_items').update({ available }).eq('id', itemId);
+      await fetchAllData();
+    }
+
+    async function updateOrderStatus(id, status) {
+      await db.from('orders').update({ status }).eq('id', id);
+      await fetchAllData();
+    }
+
+    async function saveAdminSettings() {
+      const payload = {
+        base_fee: Number(document.getElementById('adm-base').value) || 0,
+        threshold: Number(document.getElementById('adm-thresh').value) || 0,
+        discounted_fee: Number(document.getElementById('adm-disc').value) || 0,
+        payer: document.getElementById('adm-payer').value
+      };
+      await db.from('settings').update(payload).eq('id', 1);
+      showToast('تم حفظ الإعدادات');
+      await fetchAllData();
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      if (state.loading) {
+        app.innerHTML = '<div class="p-12 text-center text-slate-500 font-bold">جاري التحميل...</div>';
+        return;
+      }
+      if (state.errorMsg) {
+        app.innerHTML = `<div class="max-w-xl mx-auto my-10 bg-rose-50 border border-rose-200 text-rose-800 p-5 rounded-2xl text-sm font-bold">تعذر الاتصال بقاعدة البيانات: ${state.errorMsg}</div>`;
+        return;
+      }
+      const route = getRoute();
+      if (route === 'store') app.innerHTML = renderStore();
+      else if (route === 'driver') app.innerHTML = renderDriver();
+      else if (route === 'admin') app.innerHTML = renderAdmin();
+      else app.innerHTML = renderCustomer();
+    }
+
+    window.addEventListener('hashchange', render);
+    fetchAllData();
+    subscribeRealtime();
+  </script>
+</body>
+</html>
