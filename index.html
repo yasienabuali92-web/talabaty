@@ -85,6 +85,84 @@
       setTimeout(() => el.remove(), 3500);
     }
 
+    function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    function fmtTime(t) {
+      if (!t) return '';
+      try { return new Date(t).toLocaleString('ar', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }); } catch (e) { return ''; }
+    }
+    function orderPhone(o) {
+      if (o.customer_phone) return o.customer_phone;
+      const m = /جوال:\s*([+\d]+)/.exec(o.address || '');
+      return m ? m[1] : '';
+    }
+    function orderAddress(o) { return String(o.address || '').split(' | جوال:')[0]; }
+    function myOrderIds() { try { return JSON.parse(localStorage.getItem('wx_my_orders') || '[]'); } catch (e) { return []; } }
+    function rememberOrder(code) { try { const l = myOrderIds(); l.push('c' + code); localStorage.setItem('wx_my_orders', JSON.stringify(l.slice(-50))); } catch (e) {} }
+    function recentOrderCount() {
+      try { return JSON.parse(localStorage.getItem('wx_order_times') || '[]').filter(t => Date.now() - t < 3600000).length; } catch (e) { return 0; }
+    }
+    function countOrderTime() {
+      try {
+        const l = JSON.parse(localStorage.getItem('wx_order_times') || '[]').filter(t => Date.now() - t < 3600000);
+        l.push(Date.now()); localStorage.setItem('wx_order_times', JSON.stringify(l));
+      } catch (e) {}
+    }
+
+    function orderItemsHtml(o) {
+      const items = o.items || [];
+      const count = items.reduce((a, i) => a + Number(i.qty || 0), 0);
+      return `
+        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden mb-3">
+          <div class="px-3 py-1.5 bg-slate-100 text-xs font-extrabold text-slate-600">المطلوب في الطلب (${count} قطعة)</div>
+          ${items.map(i => `
+            <div class="flex items-center justify-between px-3 py-2.5 border-t border-slate-100">
+              <div class="flex items-center gap-3">
+                <span class="min-w-[2.5rem] text-center bg-emerald-600 text-white text-base font-extrabold rounded-lg py-0.5">${esc(i.qty)}×</span>
+                <span class="font-extrabold">${esc(i.name)}</span>
+              </div>
+              <span class="text-sm font-bold text-slate-500">${Number(i.price) * Number(i.qty)} ₪</span>
+            </div>`).join('')}
+          <div class="flex justify-between px-3 py-2 bg-slate-50 border-t text-sm font-extrabold"><span>مجموع الأصناف</span><span>${esc(o.subtotal)} ₪</span></div>
+        </div>`;
+    }
+    function orderCustomerHtml(o) {
+      const ph = orderPhone(o);
+      return `
+        <div class="text-sm text-slate-700 space-y-1 mb-3">
+          <div>👤 <strong>${esc(o.customer_name)}</strong></div>
+          ${ph ? `<div>📞 <a class="text-blue-600 font-bold underline" dir="ltr" href="tel:${esc(ph)}">${esc(ph)}</a></div>` : ''}
+          <div>📍 ${esc(orderAddress(o))}</div>
+        </div>`;
+    }
+
+    function checkoutHtml() {
+      const IN = 'w-full border rounded-xl px-3 py-2 text-sm';
+      const d = state.checkoutData || {};
+      if (state.checkoutStep === 'verify' && state.checkoutData) {
+        return `
+          <div class="mt-4 space-y-2">
+            <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl p-3 leading-relaxed">
+              أرسلنا كود تأكيد إلى <strong dir="ltr">${esc(d.email)}</strong>. اكتبه هنا لنتأكد أن الطلب حقيقي ثم يصل للمتجر.
+            </div>
+            <input id="cust-otp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="كود التأكيد" class="${IN} text-center tracking-widest font-bold" />
+            <button onclick="confirmOrder()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold">تأكيد وإرسال الطلب</button>
+            <div class="flex gap-2">
+              <button onclick="startCheckout(true)" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold">إعادة إرسال الكود</button>
+              <button onclick="state.checkoutStep='form'; render();" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold">تعديل البيانات</button>
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="mt-4 space-y-2">
+          <p class="text-xs text-slate-500">جميع الحقول مطلوبة. سنرسل كود تأكيد إلى بريدك قبل إرسال الطلب.</p>
+          <input id="cust-name" type="text" value="${esc(d.name)}" placeholder="الاسم الكامل (الأول والأخير) *" class="${IN}" />
+          <input id="cust-phone" type="tel" dir="ltr" value="${esc(d.phone)}" placeholder="رقم الجوال *   05XXXXXXXX" class="${IN} text-right" />
+          <input id="cust-addr" type="text" value="${esc(d.addr)}" placeholder="عنوان التوصيل (المدينة، الحي، الشارع) *" class="${IN}" />
+          <input id="cust-email" type="email" dir="ltr" value="${esc(d.email)}" placeholder="البريد الإلكتروني لاستلام كود التأكيد *" class="${IN} text-right" />
+          <button onclick="startCheckout()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold">إرسال كود التأكيد</button>
+        </div>`;
+    }
+
     function getRouteInfo() {
       const hash = window.location.hash.replace(/^#\/?/, '').trim();
       const parts = hash.split('/').filter(Boolean);
@@ -128,9 +206,7 @@
     function subscribeRealtime() {
       db.channel('orders-live-sync')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
-          if (payload.eventType === 'INSERT') {
-            showToast(`طلب جديد #${payload.new.order_code} من ${payload.new.store_name}`);
-          }
+          if (window.handleOrderEvent) handleOrderEvent(payload);
           fetchAllData();
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, fetchAllData)
@@ -152,6 +228,7 @@
       const storeItems = openStore ? state.items.filter(i => i.store_id === openStore.id) : [];
       const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
       const delivery = calcDelivery(subtotal, state.settings);
+      const myOrders = state.orders.filter(o => myOrderIds().includes('c' + o.order_code));
 
       return `
         <header class="bg-white shadow-sm sticky top-0 z-30">
@@ -241,10 +318,10 @@
                 }).join('')}
               </div>
             `}
-            ${state.orders.length > 0 ? `
-              <h3 class="text-lg font-extrabold mb-3">متابعة الطلبات المباشرة</h3>
+            ${myOrders.length > 0 ? `
+              <h3 class="text-lg font-extrabold mb-3">متابعة طلباتك</h3>
               <div class="space-y-3">
-                ${state.orders.map(o => {
+                ${myOrders.map(o => {
                   const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
                   return `
                     <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
@@ -291,11 +368,7 @@
                 <div class="flex justify-between"><span>التوصيل (${state.settings.payer === 'store' ? 'على المتجر' : 'على الزبون'}):</span><span class="font-bold">${delivery.customerFee} ₪</span></div>
                 <div class="flex justify-between text-base font-extrabold text-emerald-700 pt-1"><span>الإجمالي:</span><span>${delivery.customerTotal} ₪</span></div>
               </div>
-              <div class="mt-4 space-y-2">
-                <input id="cust-name" type="text" placeholder="الاسم الكامل" class="w-full border rounded-xl px-3 py-2 text-sm" />
-                <input id="cust-addr" type="text" placeholder="عنوان التوصيل" class="w-full border rounded-xl px-3 py-2 text-sm" />
-                <button onclick="placeOrder()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold">إرسال الطلب</button>
-              </div>
+              ${checkoutHtml()}
             `}
           </div>
         </div>
@@ -461,12 +534,16 @@
                 ${storeOrders.map(o => {
                   const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
                   return `
-                    <div class="border rounded-xl p-4">
-                      <div class="flex justify-between mb-1">
-                        <span class="font-extrabold">#${o.order_code} — ${o.customer_name}</span>
+                    <div class="border-2 ${o.status === 'pending' ? 'border-amber-300 bg-amber-50' : 'border-slate-100'} rounded-xl p-4">
+                      <div class="flex justify-between items-start mb-3">
+                        <div>
+                          <div class="font-extrabold text-lg">طلب #${o.order_code} ${o.status === 'pending' ? '<span class="text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full align-middle">جديد</span>' : ''}</div>
+                          <div class="text-xs text-slate-500">${fmtTime(o.created_at)}</div>
+                        </div>
                         <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
                       </div>
-                      <p class="text-xs text-slate-500 mb-2">${(o.items || []).map(i => `${i.name} ×${i.qty}`).join(' | ')}</p>
+                      ${orderItemsHtml(o)}
+                      ${orderCustomerHtml(o)}
                       <div class="flex gap-2">
                         ${o.status === 'pending' ? `<button onclick="updateOrderStatus(${o.id}, 'preparing')" class="bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">قبول وبدء التحضير</button>` : ''}
                         ${o.status === 'preparing' ? `<button onclick="updateOrderStatus(${o.id}, 'ready')" class="bg-purple-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">جاهز للتوصيل</button>` : ''}
@@ -615,12 +692,13 @@
           ${state.orders.length === 0 ? `<div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm">لا توجد طلبات توصيل حالياً.</div>` : state.orders.map(o => {
             const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
             return `
-              <div class="bg-white rounded-2xl p-5 shadow-sm">
+              <div class="bg-white rounded-2xl p-5 shadow-sm ${o.status === 'ready' ? 'ring-2 ring-purple-400' : ''}">
                 <div class="flex justify-between mb-2">
-                  <h3 class="font-extrabold">#${o.order_code} — ${o.store_name}</h3>
+                  <h3 class="font-extrabold">#${o.order_code} — من: ${esc(o.store_name)}</h3>
                   <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
                 </div>
-                <p class="text-sm text-slate-600 mb-3">${o.customer_name} • ${o.address}</p>
+                ${orderItemsHtml(o)}
+                ${orderCustomerHtml(o)}
                 <div class="bg-slate-50 p-3 rounded-xl flex flex-wrap items-center justify-between gap-3">
                   <div class="text-sm font-bold">المطلوب تحصيله: <span class="text-emerald-700">${o.customer_total} ₪</span></div>
                   <div class="flex gap-2">
@@ -1008,16 +1086,57 @@
       render();
     }
 
-    async function placeOrder() {
+    async function startCheckout(resend) {
       if (!cart.length) return;
+      let d = state.checkoutData;
+      if (!resend) {
+        const g = id => document.getElementById(id).value.trim();
+        const name = g('cust-name');
+        const phone = g('cust-phone').replace(/[\s-]/g, '');
+        const addr = g('cust-addr');
+        const email = g('cust-email').toLowerCase();
+        if (name.length < 5 || name.split(/\s+/).filter(Boolean).length < 2) return showToast('اكتب اسمك الكامل (الاسم الأول والأخير)', 'bg-rose-600');
+        if (!/^\+?\d{9,15}$/.test(phone)) return showToast('رقم الجوال غير صحيح', 'bg-rose-600');
+        if (addr.length < 8) return showToast('اكتب عنوان توصيل واضحاً (المدينة، الحي، الشارع)', 'bg-rose-600');
+        if (!/^\S+@\S+\.\S+$/.test(email)) return showToast('اكتب بريداً إلكترونياً صحيحاً', 'bg-rose-600');
+        d = { name, phone, addr, email };
+      }
+      if (!d) return;
+      if (recentOrderCount() >= 3) return showToast('وصلت للحد الأقصى من الطلبات خلال الساعة، حاول لاحقاً', 'bg-rose-600');
+      const { error } = await db.auth.signInWithOtp({ email: d.email, options: { shouldCreateUser: true } });
+      if (error) return showToast('تعذر إرسال كود التأكيد: ' + error.message, 'bg-rose-600');
+      state.checkoutData = d;
+      state.checkoutStep = 'verify';
+      showToast('تم إرسال كود التأكيد إلى بريدك');
+      render();
+    }
+
+    async function insertOrder(payload, extras) {
+      let r = await db.from('orders').insert({ ...payload, ...extras });
+      if (r.error && /column|schema cache/i.test(r.error.message || '')) {
+        r = await db.from('orders').insert({ ...payload, address: `${payload.address} | جوال: ${extras.customer_phone} | بريد: ${extras.customer_email}` });
+      }
+      return r;
+    }
+
+    async function confirmOrder() {
+      const d = state.checkoutData;
+      const token = (document.getElementById('cust-otp')?.value || '').trim();
+      if (!d || !cart.length) return;
+      if (!token) return showToast('اكتب كود التأكيد', 'bg-rose-600');
+
+      const v = await db.auth.verifyOtp({ email: d.email, token, type: 'email' });
+      if (v.error) return showToast('كود التأكيد غير صحيح أو منتهي', 'bg-rose-600');
+
       const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
       const delivery = calcDelivery(subtotal, state.settings);
+      const code = String(Math.floor(10000 + Math.random() * 90000));
       const payload = {
-        order_code: String(Math.floor(1000 + Math.random() * 9000)),
+        order_code: code,
         store_id: cart[0].storeId,
         store_name: cart[0].storeName,
-        customer_name: document.getElementById('cust-name').value.trim() || 'زبون',
-        address: document.getElementById('cust-addr').value.trim() || 'غير محدد',
+        customer_name: d.name,
+        address: d.addr,
         items: cart,
         subtotal,
         delivery_fee: delivery.fee,
@@ -1025,11 +1144,23 @@
         customer_total: delivery.customerTotal,
         status: 'pending'
       };
-      const { error } = await db.from('orders').insert(payload);
-      if (error) return showToast('تعذر إرسال الطلب', 'bg-rose-600');
+      const extras = { customer_phone: d.phone, customer_email: d.email, customer_user_id: v.data?.user?.id || null };
+
+      let r = await insertOrder(payload, extras);
+      if (r.error && /row-level security|permission/i.test(r.error.message || '')) {
+        await db.auth.signOut();
+        r = await insertOrder(payload, extras);
+      }
+      await db.auth.signOut();   // الزبون لا يحتاج جلسة بعد التأكيد
+      if (r.error) return showToast('تعذر إرسال الطلب', 'bg-rose-600');
+
+      rememberOrder(code);
+      countOrderTime();
       cart = [];
       selectedStoreId = null;
-      showToast('تم إرسال الطلب بنجاح!');
+      state.checkoutStep = 'form';
+      state.checkoutData = null;
+      showToast('تم تأكيد طلبك وإرساله للمتجر ✅');
       await fetchAllData();
     }
 
@@ -1393,5 +1524,102 @@
 })();
 </script>
 
+<script>
+/* ===== أصوات وإشعارات الطلبات ===== */
+(function () {
+  const Sound = (() => {
+    let ctx = null, enabled = true;
+    try { enabled = localStorage.getItem('wx_sound') !== 'off'; } catch (e) {}
+    function ac() {
+      if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+    function tone(freq, start, dur, type, vol) {
+      const c = ac(); if (!c || !enabled) return;
+      const t0 = c.currentTime + start;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol || 0.15, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(t0); o.stop(t0 + dur + 0.05);
+    }
+    return {
+      get enabled() { return enabled; },
+      unlock() { ac(); },
+      toggle() { enabled = !enabled; try { localStorage.setItem('wx_sound', enabled ? 'on' : 'off'); } catch (e) {} },
+      click() { tone(620, 0, 0.05, 'triangle', 0.07); },
+      primary() { tone(520, 0, 0.07, 'triangle', 0.09); tone(780, 0.05, 0.09, 'triangle', 0.09); },
+      success() { tone(523, 0, 0.1, 'sine', 0.1); tone(784, 0.09, 0.16, 'sine', 0.1); },
+      error() { tone(210, 0, 0.14, 'square', 0.05); tone(165, 0.12, 0.18, 'square', 0.05); },
+      newOrder() { [0, 0.75, 1.5].forEach(t => { tone(880, t, 0.35, 'sine', 0.3); tone(1175, t + 0.18, 0.5, 'sine', 0.3); }); },
+      driver() { [0, 0.5, 1.0].forEach(t => { tone(740, t, 0.18, 'square', 0.1); tone(988, t + 0.2, 0.2, 'square', 0.1); }); }
+    };
+  })();
+  window.Sound = Sound;
+
+  // صوت عند الضغط على أي زر
+  document.addEventListener('click', e => {
+    Sound.unlock();
+    const b = e.target.closest && e.target.closest('button');
+    if (!b || b.id === 'sound-toggle') return;
+    /bg-(emerald|blue|indigo|purple)-(500|600)/.test(b.className) ? Sound.primary() : Sound.click();
+  }, true);
+  ['touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => Sound.unlock(), { passive: true }));
+
+  // صوت للإشعارات المنبثقة (نجاح / خطأ)
+  let skipToastSound = false;
+  const _toast = window.showToast;
+  window.showToast = function (msg, color) {
+    color = color || 'bg-emerald-600';
+    _toast(msg, color);
+    if (!skipToastSound) /rose|red/.test(color) ? Sound.error() : Sound.success();
+  };
+  function notify(msg, kind) {
+    skipToastSound = true; showToast(msg, 'bg-blue-600'); skipToastSound = false;
+    if (kind === 'store') Sound.newOrder(); else if (kind === 'driver') Sound.driver(); else Sound.success();
+  }
+
+  function myRoles() {
+    const u = state.session?.user; if (!u) return {};
+    const em = (u.email || '').toLowerCase();
+    return {
+      isAdmin: em === ADMIN_EMAIL.toLowerCase(),
+      store: state.stores.find(s => (s.owner_id === u.id || (s.owner_email || '').toLowerCase() === em) && s.approval_status === 'approved'),
+      driver: state.drivers.find(d => (d.user_id === u.id || (d.email || '').toLowerCase() === em) && d.approval_status === 'approved')
+    };
+  }
+
+  window.handleOrderEvent = function (payload) {
+    const r = myRoles(); if (!state.session) return;
+    const o = payload.new || {};
+    if (payload.eventType === 'INSERT') {
+      if (r.store && o.store_id === r.store.id) notify(`🔔 طلب جديد #${o.order_code} من ${o.customer_name}`, 'store');
+      else if (r.driver) notify(`🛵 طلب جديد #${o.order_code} من ${o.store_name}`, 'driver');
+      else if (r.isAdmin) notify(`طلب جديد #${o.order_code} من ${o.store_name}`, null);
+    } else if (payload.eventType === 'UPDATE' && r.driver) {
+      const prev = state.orders.find(x => x.id === o.id);
+      if (prev && prev.status !== 'ready' && o.status === 'ready') notify(`📦 الطلب #${o.order_code} جاهز للاستلام من ${o.store_name}`, 'driver');
+    }
+  };
+
+  // تكرار رنين المتجر ما دام عنده طلب جديد لم يُقبل
+  setInterval(() => {
+    if (!Sound.enabled || !state.session || getRouteInfo().route !== 'store') return;
+    const st = myRoles().store;
+    if (st && state.pinUnlockedStoreId === st.id && state.orders.some(o => o.store_id === st.id && o.status === 'pending')) Sound.newOrder();
+  }, 20000);
+
+  // زر تشغيل/إيقاف الصوت
+  const btn = document.createElement('button');
+  btn.id = 'sound-toggle'; btn.type = 'button'; btn.title = 'تشغيل / إيقاف الأصوات';
+  btn.className = 'fixed bottom-4 left-4 z-40 w-11 h-11 rounded-full bg-white shadow-lg border border-slate-200 text-xl';
+  const upd = () => { btn.textContent = Sound.enabled ? '🔔' : '🔕'; };
+  btn.onclick = () => { Sound.toggle(); upd(); if (Sound.enabled) Sound.success(); };
+  upd(); document.body.appendChild(btn);
+})();
+</script>
 </body>
 </html>
