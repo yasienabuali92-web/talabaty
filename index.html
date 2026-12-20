@@ -3,663 +3,1073 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>talabaty | نظام الطلبات والتوصيل</title>
+  <title>وصلها إكسبرس - نظام الطلبات والتوصيل</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --card-2: #0b1220;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #22c55e;
-      --accent-2: #3b82f6;
-      --warn: #f59e0b;
-      --danger: #ef4444;
-      --border: #334155;
+    body { font-family: 'Cairo', sans-serif; }
+    .toast-enter { animation: slideIn 0.25s ease-out forwards; }
+    @keyframes slideIn {
+      from { transform: translateY(-16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
-    header {
-      background: var(--card-2);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 20px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
-    .brand { font-weight: 800; font-size: 1.15rem; color: var(--accent); }
-    nav { display: flex; flex-wrap: wrap; gap: 8px; }
-    button, input, select, textarea {
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--card-2);
-      color: var(--text);
-      padding: 10px 12px;
-      font-size: 0.95rem;
-    }
-    button { cursor: pointer; font-weight: 600; transition: 0.15s; }
-    button:hover { opacity: 0.92; }
-    button.primary { background: var(--accent); color: #052e16; border: none; }
-    button.blue { background: var(--accent-2); color: #fff; border: none; }
-    button.danger { background: var(--danger); color: #fff; border: none; }
-    button.ghost { background: transparent; }
-    main { max-width: 1100px; margin: 24px auto; padding: 0 16px 48px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-      margin-bottom: 16px;
-    }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .muted { color: var(--muted); font-size: 0.9rem; }
-    .badge {
-      display: inline-block;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 700;
-    }
-    .pending { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
-    .approved { background: rgba(34, 197, 94, 0.2); color: #86efac; }
-    .rejected { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
-    .banner {
-      padding: 12px 14px;
-      border-radius: 12px;
-      margin-bottom: 14px;
-      border: 1px solid var(--border);
-      background: var(--card-2);
-    }
-    .banner.ok { border-color: #16a34a; color: #bbf7d0; }
-    .banner.err { border-color: #dc2626; color: #fecaca; }
-    .banner.warn { border-color: #d97706; color: #fde68a; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { border-bottom: 1px solid var(--border); padding: 10px; text-align: right; font-size: 0.9rem; }
-    .hidden { display: none; }
   </style>
 </head>
-<body>
-  <header>
-    <div class="brand">talabaty — نظام الطلبات والتوصيل</div>
-    <nav>
-      <button class="ghost" onclick="navigate('customer')">العميل</button>
-      <button class="ghost" onclick="navigate('store')">المتاجر</button>
-      <button class="ghost" onclick="navigate('driver')">السائقون</button>
-      <button class="ghost" onclick="navigate('admin')">الإدارة</button>
-      <button id="authActionBtn" class="blue" onclick="handleHeaderAuth()">تسجيل الخروج</button>
-    </nav>
-  </header>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
 
-  <main>
-    <div id="statusBanner" class="banner hidden"></div>
-    <div id="sessionBar" class="card row" style="justify-content:space-between;">
-      <div>
-        <strong>الحساب الحالي:</strong>
-        <span id="currentUserEmail" class="muted">غير مسجل</span>
+  <div id="toast-container" class="fixed top-4 left-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+  <div id="app" class="flex-1"></div>
+
+  <footer class="bg-slate-900 text-slate-400 text-xs py-3 px-4 mt-10">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <span>© 2026 وصلها إكسبرس — نظام الطلبات والتوصيل</span>
+      <div class="flex items-center gap-3">
+        <a href="#/customer" class="hover:text-white underline">الزبون</a>
+        <a href="#/store" class="hover:text-white underline">بوابة المتاجر</a>
+        <a href="#/driver" class="hover:text-white underline">عامل التوصيل</a>
+        <a href="#/admin" class="hover:text-white underline">الإدارة</a>
       </div>
-      <div id="pendingNotice" class="muted"></div>
     </div>
-
-    <!-- بوابة العميل -->
-    <section id="view-customer" class="card">
-      <h2>بوابة العميل</h2>
-      <p class="muted">تصفح المتاجر المعتمدة وأرسل طلباً جديداً.</p>
-      <div id="approvedStoresList" class="grid"></div>
-      <hr style="border-color:var(--border); margin:20px 0;" />
-      <h3>إرسال طلب</h3>
-      <div class="grid">
-        <select id="orderStoreSelect"></select>
-        <input id="orderCustomerName" placeholder="اسم العميل" />
-        <input id="orderPhone" placeholder="رقم الهاتف" />
-        <input id="orderItems" placeholder="تفاصيل الطلب (مثال: 2 شاورما)" />
-      </div>
-      <button class="primary" style="margin-top:12px;" onclick="submitOrder()">إرسال الطلب</button>
-      <h3 style="margin-top:22px;">الطلبات الأخيرة</h3>
-      <div id="ordersList"></div>
-    </section>
-
-    <!-- بوابة المتاجر -->
-    <section id="view-store" class="card hidden">
-      <h2>بوابة المتاجر</h2>
-      <div id="storeAuthBox">
-        <h3>تسجيل متجر جديد (تأكيد عبر رابط البريد)</h3>
-        <div class="grid">
-          <input id="storeEmail" type="email" placeholder="البريد الإلكتروني لصاحب المتجر" />
-          <input id="storePassword" type="password" placeholder="كلمة المرور (6 أحرف فأكثر)" />
-          <input id="storeName" placeholder="اسم المتجر" />
-          <input id="storePin" placeholder="رمز PIN للدخول (مثال: 1234)" />
-          <input id="storeSlug" placeholder="الرابط المختصر (مثال: al-noor)" />
-        </div>
-        <div class="row" style="margin-top:12px;">
-          <button class="primary" onclick="registerRole('store')">إرسال طلب تسجيل متجر</button>
-          <button class="blue" onclick="loginWithEmailPassword('storeEmail', 'storePassword')">دخول بحساب موجود</button>
-        </div>
-      </div>
-
-      <div id="storeDashboard" class="hidden" style="margin-top:16px;">
-        <div id="storeStatusCard" class="banner"></div>
-        <div id="storePinGate" class="row hidden">
-          <input id="storePinInput" placeholder="أدخل رمز PIN الخاص بالمتجر" />
-          <button class="primary" onclick="unlockStoreWithPin()">فتح لوحة المتجر</button>
-        </div>
-        <div id="storePanel" class="hidden">
-          <h3>إضافة صنف إلى القائمة</h3>
-          <div class="grid">
-            <input id="menuTitle" placeholder="اسم الصنف" />
-            <input id="menuPrice" type="number" step="0.01" placeholder="السعر" />
-          </div>
-          <button class="primary" style="margin-top:10px;" onclick="addMenuItem()">حفظ الصنف</button>
-          <h3 style="margin-top:20px;">طلبات المتجر</h3>
-          <div id="storeOrdersList"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- بوابة السائقين -->
-    <section id="view-driver" class="card hidden">
-      <h2>بوابة السائقين</h2>
-      <div id="driverAuthBox">
-        <h3>تسجيل سائق جديد (تأكيد عبر رابط البريد)</h3>
-        <div class="grid">
-          <input id="driverEmail" type="email" placeholder="البريد الإلكتروني للسائق" />
-          <input id="driverPassword" type="password" placeholder="كلمة المرور (6 أحرف فأكثر)" />
-          <input id="driverName" placeholder="اسم السائق" />
-          <input id="driverCode" placeholder="رقم الهوية أو كود السائق" />
-          <input id="driverPin" placeholder="رمز PIN للدخول" />
-        </div>
-        <div class="row" style="margin-top:12px;">
-          <button class="primary" onclick="registerRole('driver')">إرسال طلب تسجيل سائق</button>
-          <button class="blue" onclick="loginWithEmailPassword('driverEmail', 'driverPassword')">دخول بحساب موجود</button>
-        </div>
-      </div>
-
-      <div id="driverDashboard" class="hidden" style="margin-top:16px;">
-        <div id="driverStatusCard" class="banner"></div>
-        <div id="driverPinGate" class="row hidden">
-          <input id="driverPinInput" placeholder="أدخل رمز PIN الخاص بالسائق" />
-          <button class="primary" onclick="unlockDriverWithPin()">فتح لوحة السائق</button>
-        </div>
-        <div id="driverPanel" class="hidden">
-          <h3>الطلبات المتاحة للتوصيل</h3>
-          <div id="driverOrdersList"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- بوابة الإدارة -->
-    <section id="view-admin" class="card hidden">
-      <h2>لوحة الإدارة</h2>
-      <p class="muted">مقتصرة على حساب المدير المعتمد: <strong>yasienabuali92@gmail.com</strong></p>
-      <div id="adminLoginBox" class="row">
-        <input id="adminEmail" type="email" value="yasienabuali92@gmail.com" />
-        <input id="adminPassword" type="password" placeholder="كلمة المرور" />
-        <button class="primary" onclick="loginAdmin()">دخول الإدارة</button>
-      </div>
-      <div id="adminPanel" class="hidden">
-        <h3>طلبات المتاجر</h3>
-        <div id="adminStoresTable"></div>
-        <h3 style="margin-top:24px;">طلبات السائقين</h3>
-        <div id="adminDriversTable"></div>
-      </div>
-    </section>
-  </main>
+  </footer>
 
   <script>
     const SUPABASE_URL = 'https://jkaqqhmxsefsmfhzuslx.supabase.co';
-    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImprYXFxaG14c2Vmc21maHp1c2x4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU0ODc5NjEsImV4cCI6MjA4MTA2Mzk2MX0.REPLACE_IF_NEEDED';
+    const SUPABASE_ANON_KEY = 'sb_publishable_SgXhnWz6P2iGd5FAzZCbgA_D59PXWLu';
+
+    // الحساب الوحيد للإدارة (لا يوجد إنشاء حساب للإدارة)
     const ADMIN_EMAIL = 'yasienabuali92@gmail.com';
-    const PENDING_STORAGE_KEY = 'talabaty_pending_registration_v1';
 
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    let currentUser = null;
-    let currentRoleRoute = 'customer';
-    let unlockedStore = null;
-    let unlockedDriver = null;
+    const state = {
+      settings: { base_fee: 10, threshold: 80, discounted_fee: 0, payer: 'customer' },
+      stores: [],
+      items: [],
+      orders: [],
+      drivers: [],
+      session: null,
+      pinUnlockedStoreId: null,
+      storeAuthMode: 'login',       // 'login' | 'signup' | 'verify'
+      pendingStoreSignup: null,
+      driverAuthMode: 'login',      // 'login' | 'signup' | 'verify'
+      pendingDriverSignup: null,
+      adminSelectedStoreId: null,
+      loading: true,
+      errorMsg: ''
+    };
 
-    function showBanner(msg, type = 'ok') {
-      const el = document.getElementById('statusBanner');
+    let cart = [];
+    let selectedStoreId = null;
+
+    const STATUS_LABELS = {
+      pending: { text: 'بانتظار موافقة المتجر', cls: 'bg-amber-100 text-amber-800' },
+      preparing: { text: 'قيد التحضير', cls: 'bg-blue-100 text-blue-800' },
+      ready: { text: 'جاهز للاستلام', cls: 'bg-purple-100 text-purple-800' },
+      delivering: { text: 'قيد التوصيل', cls: 'bg-indigo-100 text-indigo-800' },
+      delivered: { text: 'تم التسليم', cls: 'bg-emerald-100 text-emerald-800' }
+    };
+
+    const APPROVAL_LABELS = {
+      pending: { text: 'بانتظار القبول', cls: 'bg-amber-100 text-amber-800' },
+      approved: { text: 'مقبول', cls: 'bg-emerald-100 text-emerald-700' },
+      rejected: { text: 'مرفوض', cls: 'bg-rose-100 text-rose-700' }
+    };
+
+    function showToast(msg, color = 'bg-emerald-600') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `toast-enter ${color} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold`;
       el.textContent = msg;
-      el.className = `banner ${type}`;
-      el.classList.remove('hidden');
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
     }
 
-    function navigate(route) {
-      currentRoleRoute = route;
-      window.location.hash = `#/${route}`;
-      ['customer', 'store', 'driver', 'admin'].forEach((r) => {
-        document.getElementById(`view-${r}`).classList.toggle('hidden', r !== route);
-      });
-      refreshRoleViews();
+    function getRouteInfo() {
+      const hash = window.location.hash.replace(/^#\/?/, '').trim();
+      const parts = hash.split('/').filter(Boolean);
+      return { route: parts[0] || 'customer', storeSlug: parts[1] || null };
     }
 
-    function getInitialRoute() {
-      const h = (window.location.hash || '').replace(/^#\/?/, '');
-      return ['customer', 'store', 'driver', 'admin'].includes(h) ? h : 'customer';
+    function calcDelivery(subtotal, settings) {
+      const fee = subtotal >= Number(settings.threshold) ? Number(settings.discounted_fee) : Number(settings.base_fee);
+      const customerFee = settings.payer === 'customer' ? fee : 0;
+      return { fee, customerFee, customerTotal: subtotal + customerFee };
     }
 
-    function updateSessionUI() {
-      const emailEl = document.getElementById('currentUserEmail');
-      const authBtn = document.getElementById('authActionBtn');
-      if (currentUser) {
-        const confirmed = Boolean(currentUser.email_confirmed_at);
-        emailEl.textContent = `${currentUser.email} (${confirmed ? 'مؤكد' : 'بانتظار تأكيد الرابط'})`;
-        authBtn.textContent = 'تسجيل الخروج';
-      } else {
-        emailEl.textContent = 'غير مسجل';
-        authBtn.textContent = 'دخول المتجر';
+    async function fetchAllData() {
+      try {
+        const [{ data: sessData }, sRes, stRes, iRes, oRes, dRes] = await Promise.all([
+          db.auth.getSession(),
+          db.from('settings').select('*').eq('id', 1).single(),
+          db.from('stores').select('*').order('name'),
+          db.from('menu_items').select('*').order('name'),
+          db.from('orders').select('*').order('id', { ascending: false }),
+          db.from('drivers').select('*').order('created_at', { ascending: false })
+        ]);
+
+        state.session = sessData?.session || null;
+        const firstErr = sRes.error || stRes.error || iRes.error || oRes.error || dRes.error;
+        state.errorMsg = firstErr ? (firstErr.message || 'تعذر قراءة البيانات من Supabase') : '';
+
+        if (sRes.data) state.settings = sRes.data;
+        if (stRes.data) state.stores = stRes.data;
+        if (iRes.data) state.items = iRes.data;
+        if (oRes.data) state.orders = oRes.data;
+        if (dRes.data) state.drivers = dRes.data;
+      } catch (e) {
+        state.errorMsg = e.message || 'حدث خطأ في الاتصال';
+      } finally {
+        state.loading = false;
+        render();
       }
     }
 
-    async function handleHeaderAuth() {
-      if (currentUser) {
-        await supabaseClient.auth.signOut();
-        currentUser = null;
-        unlockedStore = null;
-        unlockedDriver = null;
-        updateSessionUI();
-        refreshRoleViews();
-        showBanner('تم تسجيل الخروج.', 'ok');
-      } else {
-        navigate('store');
-      }
-    }
+    function subscribeRealtime() {
+      db.channel('orders-live-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+          if (payload.eventType === 'INSERT') {
+            showToast(`طلب جديد #${payload.new.order_code} من ${payload.new.store_name}`);
+          }
+          fetchAllData();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, fetchAllData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, fetchAllData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'drivers' }, fetchAllData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, fetchAllData)
+        .subscribe();
 
-    // حفظ سجل المتجر أو السائق في قاعدة البيانات بعد تأكيد الحساب
-    async function savePendingRow(user, pending) {
-      const email = user.email.toLowerCase();
-      if (pending.role === 'store') {
-        const payload = {
-          owner_id: user.id,
-          owner_email: email,
-          name: pending.data.name,
-          pin_code: pending.data.pin_code,
-          slug: pending.data.slug || null,
-          approval_status: 'pending'
-        };
-        const { error } = await supabaseClient
-          .from('stores')
-          .upsert(payload, { onConflict: 'owner_email' });
-        if (error) {
-          // fallback في حال عدم وجود unique constraint على owner_email
-          const { error: insErr } = await supabaseClient.from('stores').insert(payload);
-          if (insErr) throw insErr;
-        }
-        showBanner('تم تأكيد بريدك وحفظ طلب المتجر بنجاح. بانتظار موافقة الإدارة.', 'ok');
-      } else if (pending.role === 'driver') {
-        const payload = {
-          owner_id: user.id,
-          owner_email: email,
-          name: pending.data.name,
-          driver_code: pending.data.driver_code,
-          pin_code: pending.data.pin_code,
-          approval_status: 'pending'
-        };
-        const { error } = await supabaseClient.from('drivers').insert(payload);
-        if (error) throw error;
-        showBanner('تم تأكيد بريدك وحفظ طلب السائق بنجاح. بانتظار موافقة الإدارة.', 'ok');
-      }
-    }
-
-    // التقاط تأكيد البريد سواء عبر token_hash في الرابط أو عبر جلسة Supabase بعد النقر على Confirm email address
-    async function handleEmailConfirmFlow() {
-      const params = new URLSearchParams(window.location.search);
-      const tokenHash = params.get('token_hash');
-      const type = params.get('type') || 'signup';
-
-      if (tokenHash) {
-        const { data, error } = await supabaseClient.auth.verifyOtp({ token_hash: tokenHash, type });
-        if (!error && data?.user) {
-          window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-          currentUser = data.user;
-          await finalizePendingRegistrationIfMatches(data.user);
-        }
-      }
-
-      const { data: sessionData } = await supabaseClient.auth.getSession();
-      if (sessionData?.session?.user) {
-        currentUser = sessionData.session.user;
-        await finalizePendingRegistrationIfMatches(currentUser);
-      }
-
-      supabaseClient.auth.onAuthStateChange(async (event, session) => {
-        currentUser = session?.user || null;
-        updateSessionUI();
-        if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && currentUser?.email_confirmed_at) {
-          await finalizePendingRegistrationIfMatches(currentUser);
-        }
-        refreshRoleViews();
+      db.auth.onAuthStateChange((_event, session) => {
+        state.session = session;
+        render();
       });
     }
 
-    async function finalizePendingRegistrationIfMatches(user) {
-      if (!user?.email_confirmed_at) return;
-      const raw = localStorage.getItem(PENDING_STORAGE_KEY);
-      if (!raw) return;
-      try {
-        const pending = JSON.parse(raw);
-        if (pending.email?.toLowerCase() !== user.email?.toLowerCase()) return;
-        await savePendingRow(user, pending);
-        localStorage.removeItem(PENDING_STORAGE_KEY);
-        navigate(pending.role || 'store');
-      } catch (err) {
-        showBanner(`تعذر حفظ الطلب بعد التأكيد: ${err.message}`, 'err');
+    // ============== 1. الزبون ==============
+    function renderCustomer() {
+      const approvedStores = state.stores.filter(s => (s.approval_status || 'approved') === 'approved');
+      const openStore = selectedStoreId ? approvedStores.find(s => s.id === selectedStoreId) : null;
+      const storeItems = openStore ? state.items.filter(i => i.store_id === openStore.id) : [];
+      const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+      const delivery = calcDelivery(subtotal, state.settings);
+
+      return `
+        <header class="bg-white shadow-sm sticky top-0 z-30">
+          <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="selectedStoreId=null; render();">
+              <span class="text-2xl">🛵</span>
+              <div>
+                <h1 class="text-xl font-extrabold text-emerald-600 leading-tight">وصلها إكسبرس</h1>
+                <p class="text-xs text-slate-500">اطلب من أفضل المطاعم والمتاجر</p>
+              </div>
+            </div>
+            <button onclick="document.getElementById('cart-modal').classList.remove('hidden')"
+              class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow">
+              <span>السلة</span>
+              <span class="bg-white text-emerald-700 rounded-full px-2 py-0.5 text-xs font-extrabold">${cart.reduce((a,b)=>a+b.qty,0)}</span>
+            </button>
+          </div>
+        </header>
+
+        <main class="max-w-6xl mx-auto px-4 py-6">
+          ${openStore ? `
+            <button onclick="selectedStoreId=null; render();" class="mb-4 text-sm font-bold text-emerald-600 hover:underline">
+              ← العودة إلى جميع المتاجر والمطاعم
+            </button>
+            <div class="bg-white rounded-2xl p-6 shadow-sm mb-6 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <div class="text-5xl">${openStore.image}</div>
+                <div>
+                  <h2 class="text-2xl font-extrabold">${openStore.name}</h2>
+                  <p class="text-slate-500 text-sm">${openStore.category}</p>
+                </div>
+              </div>
+              <span class="px-3 py-1 rounded-full text-xs font-bold ${openStore.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                ${openStore.is_open ? 'مفتوح الآن' : 'مغلق اليوم'}
+              </span>
+            </div>
+            ${storeItems.length === 0 ? `
+              <div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm">لا توجد أصناف مضافة في هذا المتجر بعد.</div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                ${storeItems.map(item => `
+                  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col justify-between ${!item.available ? 'opacity-60' : ''}">
+                    <div>
+                      <div class="flex items-start justify-between gap-2">
+                        <h3 class="font-bold text-lg">${item.name}</h3>
+                        <span class="font-extrabold text-emerald-600 whitespace-nowrap">${item.price} ₪</span>
+                      </div>
+                      ${!item.available ? '<span class="inline-block mt-2 text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">نفذ من المتجر</span>' : ''}
+                    </div>
+                    <button ${(!openStore.is_open || !item.available) ? 'disabled' : ''}
+                      onclick="addToCart('${openStore.id}', '${item.id}')"
+                      class="mt-4 w-full py-2.5 rounded-xl text-sm font-bold ${(!openStore.is_open || !item.available) ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
+                      ${!openStore.is_open ? 'المتجر مغلق' : (!item.available ? 'نفذت الكمية' : 'إضافة إلى السلة +')}
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          ` : `
+            <div class="bg-gradient-to-l from-emerald-600 to-teal-600 rounded-2xl p-6 text-white mb-6 shadow-md">
+              <h2 class="text-2xl font-extrabold mb-1">شو نفسك تطلب اليوم؟</h2>
+              <p class="text-emerald-100 text-sm">
+                ${state.settings.payer === 'store'
+                  ? 'التوصيل مجاني على الزبون! (مدفوع من المتجر)'
+                  : `رسوم التوصيل ${state.settings.base_fee} ₪ — وتصبح ${state.settings.discounted_fee} ₪ عند الطلب بقيمة ${state.settings.threshold} ₪ فأكثر.`}
+              </p>
+            </div>
+            ${approvedStores.length === 0 ? `
+              <div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm mb-10">لا توجد متاجر متاحة حالياً.</div>
+            ` : `
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-10">
+                ${approvedStores.map(store => {
+                  const count = state.items.filter(i => i.store_id === store.id).length;
+                  return `
+                    <div onclick="selectedStoreId='${store.id}'; render();"
+                      class="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition cursor-pointer border border-slate-100">
+                      <div class="flex items-start justify-between">
+                        <div class="text-4xl bg-slate-50 p-3 rounded-2xl">${store.image}</div>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold ${store.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                          ${store.is_open ? 'مفتوح' : 'مغلق'}
+                        </span>
+                      </div>
+                      <h4 class="text-lg font-extrabold mt-4">${store.name}</h4>
+                      <p class="text-sm text-slate-500">${store.category} • ${count} أصناف</p>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+            ${state.orders.length > 0 ? `
+              <h3 class="text-lg font-extrabold mb-3">متابعة الطلبات المباشرة</h3>
+              <div class="space-y-3">
+                ${state.orders.map(o => {
+                  const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+                  return `
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div class="font-bold">#${o.order_code} — ${o.store_name}</div>
+                        <div class="text-xs text-slate-500">${(o.items || []).map(i => `${i.name} (×${i.qty})`).join('، ')}</div>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <span class="font-extrabold text-emerald-600">${o.customer_total} ₪</span>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          `}
+        </main>
+
+        <div id="cart-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-xl font-extrabold">سلة الطلب</h3>
+              <button onclick="document.getElementById('cart-modal').classList.add('hidden')" class="text-slate-400 text-2xl">×</button>
+            </div>
+            ${cart.length === 0 ? `<p class="text-slate-500 text-center py-8">سلتك فارغة حالياً.</p>` : `
+              <div class="space-y-2.5 max-h-56 overflow-y-auto mb-4">
+                ${cart.map((item, idx) => `
+                  <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
+                    <div>
+                      <div class="font-bold text-sm">${item.name}</div>
+                      <div class="text-xs text-slate-500">${item.price} ₪ × ${item.qty}</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button onclick="changeQty(${idx}, -1)" class="w-7 h-7 bg-white border rounded-lg font-bold">-</button>
+                      <span class="text-sm font-bold">${item.qty}</span>
+                      <button onclick="changeQty(${idx}, 1)" class="w-7 h-7 bg-white border rounded-lg font-bold">+</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="border-t pt-3 space-y-1 text-sm">
+                <div class="flex justify-between"><span>المنتجات:</span><span class="font-bold">${subtotal} ₪</span></div>
+                <div class="flex justify-between"><span>التوصيل (${state.settings.payer === 'store' ? 'على المتجر' : 'على الزبون'}):</span><span class="font-bold">${delivery.customerFee} ₪</span></div>
+                <div class="flex justify-between text-base font-extrabold text-emerald-700 pt-1"><span>الإجمالي:</span><span>${delivery.customerTotal} ₪</span></div>
+              </div>
+              <div class="mt-4 space-y-2">
+                <input id="cust-name" type="text" placeholder="الاسم الكامل" class="w-full border rounded-xl px-3 py-2 text-sm" />
+                <input id="cust-addr" type="text" placeholder="عنوان التوصيل" class="w-full border rounded-xl px-3 py-2 text-sm" />
+                <button onclick="placeOrder()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold">إرسال الطلب</button>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // ============== 2. المتجر ==============
+    function renderStore(storeSlug) {
+      if (!state.session) {
+        return `
+          <header class="bg-blue-700 text-white">
+            <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+              <h1 class="text-xl font-extrabold">🔐 بوابة المتاجر والمطاعم</h1>
+              <div class="flex gap-2 text-xs font-bold">
+                <button onclick="state.storeAuthMode='login'; render();" class="px-3 py-1.5 rounded-lg ${state.storeAuthMode==='login'?'bg-white text-blue-700':'bg-blue-800'}">تسجيل دخول</button>
+                <button onclick="state.storeAuthMode='signup'; render();" class="px-3 py-1.5 rounded-lg ${state.storeAuthMode==='signup'?'bg-white text-blue-700':'bg-blue-800'}">إنشاء حساب وتقديم طلب</button>
+              </div>
+            </div>
+          </header>
+          <main class="max-w-md mx-auto px-4 py-10">
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-3">
+              ${state.storeAuthMode === 'verify' ? `
+                <h2 class="text-lg font-extrabold">تأكيد كود التحقق</h2>
+                <p class="text-xs text-slate-500">أدخل كود التحقق المرسل إلى <strong>${state.pendingStoreSignup?.email || ''}</strong> لإرسال طلب المتجر للإدارة.</p>
+                <input id="store-otp" type="text" placeholder="كود التحقق (OTP)" class="w-full border rounded-xl px-3 py-2.5 text-sm text-center tracking-widest font-bold" />
+                <button onclick="verifyStoreOtp()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-bold">تأكيد وإرسال الطلب للإدارة</button>
+                <button onclick="resendOtp(state.pendingStoreSignup?.email)" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold">إعادة إرسال الكود</button>
+              ` : state.storeAuthMode === 'signup' ? `
+                <h2 class="text-lg font-extrabold">إنشاء حساب متجر وتقديم طلب</h2>
+                <p class="text-xs text-slate-500">بعد تأكيد الكود سيُعرض طلبك على الإدارة للقبول أو الرفض.</p>
+                <input id="reg-store-name" type="text" placeholder="اسم المتجر أو المطعم" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <select id="reg-store-cat" class="w-full border rounded-xl px-3 py-2.5 text-sm">
+                  <option value="مطعم">مطعم</option>
+                  <option value="متجر">متجر</option>
+                  <option value="حلويات">حلويات</option>
+                  <option value="سوبرماركت">سوبرماركت</option>
+                </select>
+                <input id="reg-store-email" type="email" placeholder="البريد الإلكتروني الخاص بالمتجر" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="reg-store-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="reg-store-pin" type="password" maxlength="6" placeholder="رقم سري خاص بالمتجر (PIN)" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="registerStore()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">إرسال كود التحقق</button>
+              ` : `
+                <h2 class="text-lg font-extrabold">تسجيل دخول المتجر</h2>
+                <input id="store-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="store-login-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="loginWithEmail('store-login-email', 'store-login-password')" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول</button>
+              `}
+            </div>
+          </main>
+        `;
       }
-    }
 
-    async function registerRole(role) {
-      try {
-        const isStore = role === 'store';
-        const email = document.getElementById(isStore ? 'storeEmail' : 'driverEmail').value.trim().toLowerCase();
-        const password = document.getElementById(isStore ? 'storePassword' : 'driverPassword').value;
-        if (!email || !password) return showBanner('أدخل البريد الإلكتروني وكلمة المرور.', 'warn');
-
-        const pendingData = isStore
-          ? {
-              name: document.getElementById('storeName').value.trim() || 'متجر جديد',
-              pin_code: document.getElementById('storePin').value.trim() || '1234',
-              slug: document.getElementById('storeSlug').value.trim() || null
-            }
-          : {
-              name: document.getElementById('driverName').value.trim() || 'سائق جديد',
-              driver_code: document.getElementById('driverCode').value.trim() || '',
-              pin_code: document.getElementById('driverPin').value.trim() || '1234'
-            };
-
-        localStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify({
-          role,
-          email,
-          data: pendingData,
-          savedAt: Date.now()
-        }));
-
-        const redirectUrl = `${window.location.origin}${window.location.pathname}#/${role}`;
-        const { data, error } = await supabaseClient.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: redirectUrl, data: { role } }
-        });
-        if (error) throw error;
-
-        if (data?.session?.user?.email_confirmed_at) {
-          currentUser = data.session.user;
-          await finalizePendingRegistrationIfMatches(currentUser);
-        } else {
-          showBanner('تم إرسال رابط التأكيد إلى بريدك. افتح Confirm email address لإكمال حفظ الطلب تلقائياً.', 'ok');
-          document.getElementById('pendingNotice').textContent = `بانتظار تأكيد رابط البريد: ${email}`;
-        }
-      } catch (err) {
-        showBanner(`خطأ في التسجيل: ${err.message}`, 'err');
-      }
-    }
-
-    async function loginWithEmailPassword(emailInputId, passInputId) {
-      try {
-        const email = document.getElementById(emailInputId).value.trim().toLowerCase();
-        const password = document.getElementById(passInputId).value;
-        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        currentUser = data.user;
-        await finalizePendingRegistrationIfMatches(currentUser);
-        updateSessionUI();
-        refreshRoleViews();
-        showBanner('تم تسجيل الدخول بنجاح.', 'ok');
-      } catch (err) {
-        showBanner(`تعذر تسجيل الدخول: ${err.message}`, 'err');
-      }
-    }
-
-    async function loginAdmin() {
-      const email = document.getElementById('adminEmail').value.trim().toLowerCase();
-      const password = document.getElementById('adminPassword').value;
-      if (email !== ADMIN_EMAIL) {
-        return showBanner('هذا الحساب غير مخوّل لدخول لوحة الإدارة.', 'err');
-      }
-      await loginWithEmailPassword('adminEmail', 'adminPassword');
-    }
-
-    async function refreshRoleViews() {
-      updateSessionUI();
-      await loadCustomerData();
-      if (currentRoleRoute === 'store') await loadStoreDashboard();
-      if (currentRoleRoute === 'driver') await loadDriverDashboard();
-      if (currentRoleRoute === 'admin') await loadAdminDashboard();
-    }
-
-    async function loadCustomerData() {
-      const { data: stores } = await supabaseClient
-        .from('stores')
-        .select('*')
-        .eq('approval_status', 'approved');
-
-      const listEl = document.getElementById('approvedStoresList');
-      const selectEl = document.getElementById('orderStoreSelect');
-      const approved = stores || [];
-      listEl.innerHTML = approved.length
-        ? approved.map((s) => `<div class="card"><strong>${s.name || 'متجر'}</strong><div class="muted">${s.slug || ''}</div></div>`).join('')
-        : '<p class="muted">لا توجد متاجر معتمدة حالياً.</p>';
-
-      selectEl.innerHTML = approved.length
-        ? approved.map((s) => `<option value="${s.id}">${s.name || 'متجر'}</option>`).join('')
-        : '<option value="">لا يوجد متجر معتمد</option>';
-
-      const { data: orders } = await supabaseClient
-        .from('orders')
-        .select('*')
-        .order('id', { ascending: false })
-        .limit(15);
-
-      document.getElementById('ordersList').innerHTML = (orders || []).length
-        ? `<table><thead><tr><th>العميل</th><th>التفاصيل</th><th>الحالة</th></tr></thead><tbody>${
-            orders.map((o) => `<tr><td>${o.customer_name || '-'}</td><td>${o.items || '-'}</td><td>${o.status || 'new'}</td></tr>`).join('')
-          }</tbody></table>`
-        : '<p class="muted">لا توجد طلبات بعد.</p>';
-    }
-
-    async function submitOrder() {
-      const storeId = document.getElementById('orderStoreSelect').value;
-      const customerName = document.getElementById('orderCustomerName').value.trim();
-      const phone = document.getElementById('orderPhone').value.trim();
-      const items = document.getElementById('orderItems').value.trim();
-      if (!storeId || !customerName || !items) return showBanner('أكمل بيانات الطلب.', 'warn');
-
-      const { error } = await supabaseClient.from('orders').insert({
-        store_id: storeId,
-        customer_name: customerName,
-        phone,
-        items,
-        status: 'new'
-      });
-      if (error) return showBanner(`تعذر إرسال الطلب: ${error.message}`, 'err');
-      showBanner('تم إرسال الطلب بنجاح.', 'ok');
-      await loadCustomerData();
-    }
-
-    async function loadStoreDashboard() {
-      const dash = document.getElementById('storeDashboard');
-      if (!currentUser) {
-        dash.classList.add('hidden');
-        return;
-      }
-      dash.classList.remove('hidden');
-
-      const { data: stores } = await supabaseClient
-        .from('stores')
-        .select('*')
-        .eq('owner_email', currentUser.email.toLowerCase())
-        .limit(1);
-
-      const store = stores?.[0];
-      const statusCard = document.getElementById('storeStatusCard');
-      const pinGate = document.getElementById('storePinGate');
-      const panel = document.getElementById('storePanel');
+      const user = state.session.user;
+      const email = (user.email || '').toLowerCase();
+      const store = storeSlug
+        ? state.stores.find(s => s.slug === storeSlug || s.id === storeSlug)
+        : state.stores.find(s => s.owner_id === user.id || (s.owner_email || '').toLowerCase() === email);
 
       if (!store) {
-        statusCard.className = 'banner warn';
-        statusCard.textContent = 'الحساب مؤكد ولكن لم يُعثر على سجل متجر مرتبط بهذا البريد بعد.';
-        pinGate.classList.add('hidden');
-        panel.classList.add('hidden');
-        return;
+        return `
+          <header class="bg-blue-700 text-white">
+            <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+              <h1 class="text-xl font-extrabold">🏪 لوحة المتجر</h1>
+              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+            </div>
+          </header>
+          <main class="max-w-lg mx-auto px-4 py-12 text-center">
+            <div class="bg-white rounded-2xl p-6 shadow-sm">لا يوجد متجر مرتبط بهذا الحساب.</div>
+          </main>
+        `;
       }
 
-      statusCard.className = `banner ${store.approval_status === 'approved' ? 'ok' : 'warn'}`;
-      statusCard.textContent = `حالة المتجر (${store.name || ''}): ${store.approval_status}`;
-
-      if (store.approval_status !== 'approved') {
-        pinGate.classList.add('hidden');
-        panel.classList.add('hidden');
-        return;
+      const isOwner = store.owner_id === user.id || (store.owner_email || '').toLowerCase() === email;
+      if (!isOwner) {
+        return `
+          <main class="max-w-lg mx-auto px-4 py-16 text-center">
+            <div class="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-6 font-bold">
+              هذه الصفحة خاصة بمتجر آخر ولا يمكنك الوصول إليها.
+            </div>
+          </main>
+        `;
       }
 
-      if (unlockedStore?.id === store.id) {
-        pinGate.classList.add('hidden');
-        panel.classList.remove('hidden');
-      } else {
-        pinGate.classList.remove('hidden');
-        panel.classList.add('hidden');
+      const approval = store.approval_status || 'pending';
+      if (approval === 'pending') {
+        return `
+          <header class="bg-amber-600 text-white">
+            <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+              <h1 class="text-xl font-extrabold">⏳ طلبك قيد مراجعة الإدارة</h1>
+              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+            </div>
+          </header>
+          <main class="max-w-lg mx-auto px-4 py-14 text-center">
+            <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
+              <div class="text-4xl">⏳</div>
+              <h2 class="text-xl font-extrabold">${store.name}</h2>
+              <p class="text-sm text-slate-600">تم استلام طلب متجرك وهو الآن بانتظار قبول أو رفض الإدارة.</p>
+            </div>
+          </main>
+        `;
       }
+
+      if (approval === 'rejected') {
+        return `
+          <header class="bg-rose-700 text-white">
+            <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+              <h1 class="text-xl font-extrabold">❌ تم رفض الطلب</h1>
+              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+            </div>
+          </header>
+          <main class="max-w-lg mx-auto px-4 py-14 text-center">
+            <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
+              <div class="text-4xl">🚫</div>
+              <h2 class="text-xl font-extrabold">${store.name}</h2>
+              <p class="text-sm text-slate-600">تم رفض طلب انضمام هذا المتجر من قبل الإدارة.</p>
+            </div>
+          </main>
+        `;
+      }
+
+      if (state.pinUnlockedStoreId !== store.id) {
+        return `
+          <header class="bg-blue-700 text-white">
+            <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+              <h1 class="text-xl font-extrabold">🔒 تأكيد الرقم السري — ${store.name}</h1>
+              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+            </div>
+          </header>
+          <main class="max-w-md mx-auto px-4 py-14">
+            <div class="bg-white rounded-2xl p-6 shadow-sm space-y-3 text-center">
+              <p class="text-sm text-slate-600">أدخل الرقم السري الخاص بمتجرك لفتح لوحة التحكم.</p>
+              <input id="pin-input" type="password" placeholder="الرقم السري (PIN)" class="w-full border rounded-xl px-3 py-2.5 text-center text-lg tracking-widest font-bold" />
+              <button onclick="unlockStorePin('${store.id}', '${store.pin_code}')" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-bold">فتح صفحة المتجر</button>
+            </div>
+          </main>
+        `;
+      }
+
+      const storeItems = state.items.filter(i => i.store_id === store.id);
+      const storeOrders = state.orders.filter(o => o.store_id === store.id);
+
+      return `
+        <header class="bg-blue-700 text-white">
+          <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-xl font-extrabold">${store.image} ${store.name}</h1>
+              <p class="text-xs text-blue-100">صلاحيات المتجر: فتح/إغلاق، نفاد الأصناف، وقبول الطلبات</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="toggleStoreOpen('${store.id}', ${!store.is_open})"
+                class="px-4 py-2 rounded-xl text-sm font-extrabold ${store.is_open ? 'bg-emerald-500' : 'bg-rose-500'}">
+                ${store.is_open ? '🟢 مفتوح اليوم' : '🔴 مغلق اليوم'}
+              </button>
+              <button onclick="logout()" class="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-xl text-xs font-bold">خروج</button>
+            </div>
+          </div>
+        </header>
+        <main class="max-w-6xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <section class="bg-white rounded-2xl p-5 shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">الطلبات الواردة (${storeOrders.length})</h2>
+            ${storeOrders.length === 0 ? `<p class="text-slate-400 text-sm py-6 text-center">لا توجد طلبات واردة حالياً.</p>` : `
+              <div class="space-y-3">
+                ${storeOrders.map(o => {
+                  const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+                  return `
+                    <div class="border rounded-xl p-4">
+                      <div class="flex justify-between mb-1">
+                        <span class="font-extrabold">#${o.order_code} — ${o.customer_name}</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                      </div>
+                      <p class="text-xs text-slate-500 mb-2">${(o.items || []).map(i => `${i.name} ×${i.qty}`).join(' | ')}</p>
+                      <div class="flex gap-2">
+                        ${o.status === 'pending' ? `<button onclick="updateOrderStatus(${o.id}, 'preparing')" class="bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">قبول وبدء التحضير</button>` : ''}
+                        ${o.status === 'preparing' ? `<button onclick="updateOrderStatus(${o.id}, 'ready')" class="bg-purple-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">جاهز للتوصيل</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </section>
+          <section class="bg-white rounded-2xl p-5 shadow-sm">
+            <h2 class="text-lg font-extrabold mb-2">حالة الأصناف (متوفر / نفذ)</h2>
+            <p class="text-xs text-slate-500 mb-4">إضافة المنتجات والمطاعم وتعديل الأسعار تتم من الإدارة فقط.</p>
+            ${storeItems.length === 0 ? `<p class="text-slate-400 text-sm py-6 text-center">لم تقم الإدارة بإضافة أصناف لهذا المتجر بعد.</p>` : `
+              <div class="space-y-2">
+                ${storeItems.map(item => `
+                  <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
+                    <div>
+                      <span class="font-bold text-sm block">${item.name}</span>
+                      <span class="text-xs text-emerald-700 font-bold">${item.price} ₪</span>
+                    </div>
+                    <button onclick="toggleItemAvail('${item.id}', ${!item.available})"
+                      class="px-4 py-1.5 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                      ${item.available ? 'متوفر (نفذ)' : 'نفذ (توفير)'}
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </section>
+        </main>
+      `;
     }
 
-    async function unlockStoreWithPin() {
-      const pin = document.getElementById('storePinInput').value.trim();
-      const { data: stores } = await supabaseClient
-        .from('stores')
-        .select('*')
-        .eq('owner_email', currentUser.email.toLowerCase())
-        .limit(1);
-      const store = stores?.[0];
-      if (!store || store.pin_code !== pin) return showBanner('رمز PIN غير صحيح.', 'err');
-      unlockedStore = store;
-      await loadStoreDashboard();
-    }
-
-    async function addMenuItem() {
-      if (!unlockedStore) return;
-      const title = document.getElementById('menuTitle').value.trim();
-      const price = parseFloat(document.getElementById('menuPrice').value);
-      if (!title || Number.isNaN(price)) return showBanner('أدخل اسم الصنف والسعر.', 'warn');
-      const { error } = await supabaseClient.from('menu_items').insert({
-        store_id: unlockedStore.id,
-        name: title,
-        price
-      });
-      if (error) return showBanner(`تعذر إضافة الصنف: ${error.message}`, 'err');
-      showBanner('تمت إضافة الصنف.', 'ok');
-    }
-
-    async function loadDriverDashboard() {
-      const dash = document.getElementById('driverDashboard');
-      if (!currentUser) {
-        dash.classList.add('hidden');
-        return;
+    // ============== 3. عامل التوصيل ==============
+    function renderDriver() {
+      if (!state.session) {
+        return `
+          <header class="bg-indigo-700 text-white">
+            <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+              <h1 class="text-xl font-extrabold">🛵 بوابة عوامل التوصيل</h1>
+              <div class="flex gap-2 text-xs font-bold">
+                <button onclick="state.driverAuthMode='login'; render();" class="px-3 py-1.5 rounded-lg ${state.driverAuthMode==='login'?'bg-white text-indigo-700':'bg-indigo-800'}">تسجيل دخول</button>
+                <button onclick="state.driverAuthMode='signup'; render();" class="px-3 py-1.5 rounded-lg ${state.driverAuthMode==='signup'?'bg-white text-indigo-700':'bg-indigo-800'}">تسجيل حساب مندوب</button>
+              </div>
+            </div>
+          </header>
+          <main class="max-w-md mx-auto px-4 py-10">
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-3">
+              ${state.driverAuthMode === 'verify' ? `
+                <h2 class="text-lg font-extrabold">تأكيد كود التحقق</h2>
+                <p class="text-xs text-slate-500">أدخل الكود المرسل إلى <strong>${state.pendingDriverSignup?.email || ''}</strong> لإرسال طلبك للإدارة.</p>
+                <input id="drv-otp" type="text" placeholder="كود التحقق (OTP)" class="w-full border rounded-xl px-3 py-2.5 text-sm text-center tracking-widest font-bold" />
+                <button onclick="verifyDriverOtp()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-bold">تأكيد وإرسال الطلب</button>
+                <button onclick="resendOtp(state.pendingDriverSignup?.email)" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold">إعادة إرسال الكود</button>
+              ` : state.driverAuthMode === 'signup' ? `
+                <h2 class="text-lg font-extrabold">تسجيل حساب عامل توصيل</h2>
+                <p class="text-xs text-slate-500">أدخل بياناتك كاملة وانتظر قبول الإدارة قبل فتح الطلبات.</p>
+                <input id="drv-name" type="text" placeholder="الاسم الكامل" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="drv-phone" type="tel" placeholder="رقم الجوال" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="drv-city" type="text" placeholder="المدينة / المنطقة" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <select id="drv-vehicle" class="w-full border rounded-xl px-3 py-2.5 text-sm">
+                  <option value="دراجة نارية">دراجة نارية</option>
+                  <option value="سيارة">سيارة</option>
+                  <option value="دراجة هوائية">دراجة هوائية</option>
+                </select>
+                <input id="drv-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="drv-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="registerDriver()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold">إرسال كود التحقق</button>
+              ` : `
+                <h2 class="text-lg font-extrabold">دخول عامل التوصيل</h2>
+                <input id="driver-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="driver-login-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="loginWithEmail('driver-login-email', 'driver-login-password')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول</button>
+              `}
+            </div>
+          </main>
+        `;
       }
-      dash.classList.remove('hidden');
 
-      const { data: drivers } = await supabaseClient
-        .from('drivers')
-        .select('*')
-        .eq('owner_email', currentUser.email.toLowerCase())
-        .limit(1);
-
-      const driver = drivers?.[0];
-      const statusCard = document.getElementById('driverStatusCard');
-      const pinGate = document.getElementById('driverPinGate');
-      const panel = document.getElementById('driverPanel');
+      const user = state.session.user;
+      const email = (user.email || '').toLowerCase();
+      const driver = state.drivers.find(d => d.user_id === user.id || d.email.toLowerCase() === email);
 
       if (!driver) {
-        statusCard.className = 'banner warn';
-        statusCard.textContent = 'الحساب مؤكد ولكن لم يُعثر على سجل سائق مرتبط بهذا البريد بعد.';
-        pinGate.classList.add('hidden');
-        panel.classList.add('hidden');
+        return `
+          <header class="bg-indigo-700 text-white">
+            <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
+              <h1 class="text-xl font-extrabold">🛵 صفحة عامل التوصيل</h1>
+              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+            </div>
+          </header>
+          <main class="max-w-lg mx-auto px-4 py-12 text-center">
+            <div class="bg-white rounded-2xl p-6 shadow-sm">هذا الحساب غير مسجل كعامل توصيل.</div>
+          </main>
+        `;
+      }
+
+      if (driver.approval_status === 'pending') {
+        return `
+          <header class="bg-amber-600 text-white">
+            <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
+              <h1 class="text-xl font-extrabold">⏳ طلبك بانتظار قبول الإدارة</h1>
+              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+            </div>
+          </header>
+          <main class="max-w-lg mx-auto px-4 py-14 text-center">
+            <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
+              <div class="text-4xl">⏳</div>
+              <h2 class="text-xl font-extrabold">${driver.full_name}</h2>
+              <p class="text-sm text-slate-600">بياناتك: ${driver.phone} • ${driver.vehicle_type} • ${driver.city || '-'}</p>
+            </div>
+          </main>
+        `;
+      }
+
+      if (driver.approval_status === 'rejected') {
+        return `
+          <header class="bg-rose-700 text-white">
+            <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
+              <h1 class="text-xl font-extrabold">❌ تم رفض الطلب</h1>
+              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+            </div>
+          </header>
+          <main class="max-w-lg mx-auto px-4 py-14 text-center">
+            <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
+              <div class="text-4xl">🚫</div>
+              <h2 class="text-xl font-extrabold">${driver.full_name}</h2>
+              <p class="text-sm text-slate-600">نأسف، تم رفض طلب تسجيلك من قبل الإدارة.</p>
+            </div>
+          </main>
+        `;
+      }
+
+      return `
+        <header class="bg-indigo-700 text-white">
+          <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div>
+              <h1 class="text-xl font-extrabold">🛵 ${driver.full_name}</h1>
+              <p class="text-xs text-indigo-100">${driver.vehicle_type} • ${driver.city || ''} • ${driver.phone}</p>
+            </div>
+            <button onclick="logout()" class="bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+          </div>
+        </header>
+        <main class="max-w-5xl mx-auto px-4 py-6 space-y-4">
+          ${state.orders.length === 0 ? `<div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm">لا توجد طلبات توصيل حالياً.</div>` : state.orders.map(o => {
+            const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+            return `
+              <div class="bg-white rounded-2xl p-5 shadow-sm">
+                <div class="flex justify-between mb-2">
+                  <h3 class="font-extrabold">#${o.order_code} — ${o.store_name}</h3>
+                  <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                </div>
+                <p class="text-sm text-slate-600 mb-3">${o.customer_name} • ${o.address}</p>
+                <div class="bg-slate-50 p-3 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                  <div class="text-sm font-bold">المطلوب تحصيله: <span class="text-emerald-700">${o.customer_total} ₪</span></div>
+                  <div class="flex gap-2">
+                    ${o.status !== 'delivering' && o.status !== 'delivered' ? `<button onclick="updateOrderStatus(${o.id}, 'delivering')" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold">بدء التوصيل</button>` : ''}
+                    ${o.status === 'delivering' ? `<button onclick="updateOrderStatus(${o.id}, 'delivered')" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold">تم التسليم</button>` : ''}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </main>
+      `;
+    }
+
+    // ============== 4. الإدارة (حساب واحد فقط) ==============
+    function renderAdmin() {
+      const userEmail = (state.session?.user?.email || '').toLowerCase();
+      if (!state.session || userEmail !== ADMIN_EMAIL.toLowerCase()) {
+        return `
+          <header class="bg-slate-800 text-white">
+            <div class="max-w-6xl mx-auto px-4 py-4">
+              <h1 class="text-xl font-extrabold">🔒 تسجيل دخول الإدارة</h1>
+            </div>
+          </header>
+          <main class="max-w-md mx-auto px-4 py-12">
+            <div class="bg-white rounded-2xl p-6 shadow-sm space-y-3">
+              <h2 class="text-lg font-extrabold">دخول مدير النظام فقط</h2>
+              <p class="text-xs text-slate-500">لا يمكن لأي شخص إنشاء حساب إدارة.</p>
+              ${state.session && userEmail !== ADMIN_EMAIL.toLowerCase() ? `<p class="text-xs text-rose-600 font-bold">الحساب الحالي (${userEmail}) ليس حساب إدارة.</p>` : ''}
+              <input id="admin-email" type="email" value="${ADMIN_EMAIL}" readonly class="w-full border bg-slate-100 rounded-xl px-3 py-2.5 text-sm font-bold" />
+              <input id="admin-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+              <button onclick="adminLogin()" class="w-full bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-xl text-sm font-bold">تسجيل الدخول</button>
+            </div>
+          </main>
+        `;
+      }
+
+      const pendingStores = state.stores.filter(s => (s.approval_status || 'pending') === 'pending');
+      const approvedStores = state.stores.filter(s => s.approval_status === 'approved');
+      const pendingDrivers = state.drivers.filter(d => (d.approval_status || 'pending') === 'pending');
+      const totalSales = state.orders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+      const selectedStore = approvedStores.find(s => s.id === (state.adminSelectedStoreId || approvedStores[0]?.id)) || approvedStores[0] || null;
+      const selectedStoreItems = selectedStore ? state.items.filter(i => i.store_id === selectedStore.id) : [];
+
+      return `
+        <header class="bg-slate-800 text-white">
+          <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+            <h1 class="text-xl font-extrabold">⚙️ لوحة تحكم الإدارة</h1>
+            <button onclick="logout()" class="bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
+          </div>
+        </header>
+        <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">طلبات متاجر معلقة</div><div class="text-3xl font-extrabold text-amber-600">${pendingStores.length}</div></div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">طلبات مناديب معلقة</div><div class="text-3xl font-extrabold text-indigo-600">${pendingDrivers.length}</div></div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">المتاجر المقبولة</div><div class="text-3xl font-extrabold">${approvedStores.length}</div></div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm"><div class="text-xs text-slate-500">المبيعات</div><div class="text-3xl font-extrabold text-emerald-600">${totalSales} ₪</div></div>
+          </div>
+
+          <section class="bg-white p-6 rounded-2xl shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">طلبات انضمام المتاجر (${pendingStores.length} معلقة)</h2>
+            ${state.stores.length === 0 ? `<p class="text-sm text-slate-400">لا توجد متاجر.</p>` : `
+              <div class="space-y-3">
+                ${state.stores.map(s => {
+                  const ap = APPROVAL_LABELS[s.approval_status || 'pending'];
+                  return `
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border p-4 rounded-xl">
+                      <div>
+                        <div class="font-bold">${s.image} ${s.name} <span class="text-xs px-2 py-0.5 rounded-full ${ap.cls}">${ap.text}</span></div>
+                        <div class="text-xs text-slate-600">${s.category} • ${s.owner_email || '-'}</div>
+                      </div>
+                      <div class="flex gap-2">
+                        ${s.approval_status !== 'approved' ? `<button onclick="setStoreApproval('${s.id}', 'approved')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">قبول</button>` : ''}
+                        ${s.approval_status !== 'rejected' ? `<button onclick="setStoreApproval('${s.id}', 'rejected')" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">رفض</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </section>
+
+          <section class="bg-white p-6 rounded-2xl shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">طلبات عوامل التوصيل (${pendingDrivers.length} معلقة)</h2>
+            ${state.drivers.length === 0 ? `<p class="text-sm text-slate-400">لا توجد طلبات مناديب.</p>` : `
+              <div class="space-y-3">
+                ${state.drivers.map(d => {
+                  const ap = APPROVAL_LABELS[d.approval_status || 'pending'];
+                  return `
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border p-4 rounded-xl">
+                      <div>
+                        <div class="font-bold">${d.full_name} <span class="text-xs px-2 py-0.5 rounded-full ${ap.cls}">${ap.text}</span></div>
+                        <div class="text-xs text-slate-600">${d.email} • ${d.phone} • ${d.vehicle_type} • ${d.city || '-'}</div>
+                      </div>
+                      <div class="flex gap-2">
+                        ${d.approval_status !== 'approved' ? `<button onclick="setDriverApproval('${d.id}', 'approved')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">قبول</button>` : ''}
+                        ${d.approval_status !== 'rejected' ? `<button onclick="setDriverApproval('${d.id}', 'rejected')" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">رفض</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </section>
+
+          <section class="bg-white p-6 rounded-2xl shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">إضافة المتاجر والمنتجات (من الإدارة فقط)</h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6">
+              <input id="adm-store-name" type="text" placeholder="اسم مطعم/متجر جديد" class="border rounded-xl px-3 py-2 text-sm" />
+              <input id="adm-store-email" type="email" placeholder="إيميل صاحب المتجر" class="border rounded-xl px-3 py-2 text-sm" />
+              <select id="adm-store-cat" class="border rounded-xl px-3 py-2 text-sm">
+                <option value="مطعم">مطعم</option>
+                <option value="متجر">متجر</option>
+                <option value="حلويات">حلويات</option>
+                <option value="سوبرماركت">سوبرماركت</option>
+              </select>
+              <button onclick="adminAddStore()" class="bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-bold">+ إضافة متجر مباشر</button>
+            </div>
+
+            ${approvedStores.length > 0 ? `
+              <div class="border-t pt-5">
+                <div class="flex flex-wrap items-center gap-3 mb-4">
+                  <label class="text-sm font-bold">اختر المتجر لإدارة منتجاته:</label>
+                  <select onchange="state.adminSelectedStoreId=this.value; render();" class="border rounded-xl px-3 py-2 text-sm font-bold">
+                    ${approvedStores.map(s => `<option value="${s.id}" ${selectedStore && s.id === selectedStore.id ? 'selected' : ''}>${s.name}</option>`).join('')}
+                  </select>
+                  ${selectedStore ? `<button onclick="deleteStore('${selectedStore.id}')" class="bg-rose-100 text-rose-700 px-3 py-2 rounded-xl text-xs font-bold">حذف المتجر</button>` : ''}
+                </div>
+                ${selectedStore ? `
+                  <div class="flex gap-2 mb-4">
+                    <input id="adm-item-name" type="text" placeholder="اسم المنتج الجديد" class="flex-1 border rounded-xl px-3 py-2 text-sm" />
+                    <input id="adm-item-price" type="number" placeholder="السعر ₪" class="w-28 border rounded-xl px-3 py-2 text-sm" />
+                    <button onclick="adminAddItem('${selectedStore.id}')" class="bg-emerald-600 text-white px-5 py-2 rounded-xl text-sm font-bold">إضافة منتج</button>
+                  </div>
+                  <div class="space-y-2">
+                    ${selectedStoreItems.map(item => `
+                      <div class="flex flex-wrap items-center justify-between bg-slate-50 p-3 rounded-xl gap-2">
+                        <span class="font-bold text-sm">${item.name}</span>
+                        <div class="flex items-center gap-2">
+                          <input type="number" value="${item.price}" onchange="updateItemPrice('${item.id}', this.value)" class="w-20 border rounded-lg px-2 py-1 text-xs font-bold text-center" />
+                          <button onclick="deleteStoreItem('${item.id}')" class="px-3 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-700">حذف</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+          </section>
+
+          <section class="bg-white p-6 rounded-2xl shadow-sm">
+            <h2 class="text-lg font-extrabold mb-4">إعدادات التوصيل</h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div><label class="text-xs font-bold block mb-1">السعر الأساسي</label><input id="adm-base" type="number" value="${state.settings.base_fee}" class="w-full border rounded-xl px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-bold block mb-1">الحد الأدنى</label><input id="adm-thresh" type="number" value="${state.settings.threshold}" class="w-full border rounded-xl px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-bold block mb-1">السعر بعد الحد</label><input id="adm-disc" type="number" value="${state.settings.discounted_fee}" class="w-full border rounded-xl px-3 py-2 text-sm" /></div>
+              <div>
+                <label class="text-xs font-bold block mb-1">الدافع</label>
+                <select id="adm-payer" class="w-full border rounded-xl px-3 py-2 text-sm">
+                  <option value="customer" ${state.settings.payer === 'customer' ? 'selected' : ''}>الزبون</option>
+                  <option value="store" ${state.settings.payer === 'store' ? 'selected' : ''}>المتجر</option>
+                </select>
+              </div>
+            </div>
+            <button onclick="saveAdminSettings()" class="mt-4 bg-slate-800 text-white px-6 py-2.5 rounded-xl text-sm font-bold">حفظ الإعدادات</button>
+          </section>
+        </main>
+      `;
+    }
+
+    // ============== المصادقة ==============
+    async function resendOtp(email) {
+      if (!email) return;
+      const { error } = await db.auth.resend({ type: 'signup', email });
+      if (error) return showToast('تعذر إعادة الإرسال: ' + error.message, 'bg-rose-600');
+      showToast('تمت إعادة إرسال كود التحقق');
+    }
+
+    async function registerStore() {
+      const name = document.getElementById('reg-store-name').value.trim();
+      const category = document.getElementById('reg-store-cat').value;
+      const email = document.getElementById('reg-store-email').value.trim().toLowerCase();
+      const password = document.getElementById('reg-store-password').value;
+      const pin = document.getElementById('reg-store-pin').value.trim();
+      if (!name || !email || !password || !pin) return showToast('يرجى تعبئة جميع الحقول', 'bg-rose-600');
+
+      const { error } = await db.auth.signUp({ email, password });
+      if (error) return showToast('فشل إرسال الكود: ' + error.message, 'bg-rose-600');
+
+      state.pendingStoreSignup = { name, category, email, pin };
+      state.storeAuthMode = 'verify';
+      showToast('تم إرسال كود التحقق إلى بريدك');
+      render();
+    }
+
+    async function verifyStoreOtp() {
+      const token = document.getElementById('store-otp').value.trim();
+      if (!token || !state.pendingStoreSignup) return showToast('أدخل كود التحقق', 'bg-rose-600');
+
+      let verifyRes = await db.auth.verifyOtp({ email: state.pendingStoreSignup.email, token, type: 'signup' });
+      if (verifyRes.error) verifyRes = await db.auth.verifyOtp({ email: state.pendingStoreSignup.email, token, type: 'email' });
+      if (verifyRes.error) return showToast('كود التحقق غير صحيح: ' + verifyRes.error.message, 'bg-rose-600');
+
+      const icons = { 'مطعم': '🍽️', 'متجر': '🏪', 'حلويات': '🍰', 'سوبرماركت': '🛒' };
+      const id = 's' + Date.now();
+      const slug = 'store-' + Math.floor(100000 + Math.random() * 900000);
+
+      const { error: storeErr } = await db.from('stores').insert({
+        id, slug,
+        name: state.pendingStoreSignup.name,
+        category: state.pendingStoreSignup.category,
+        image: icons[state.pendingStoreSignup.category] || '🏪',
+        owner_id: verifyRes.data?.user?.id || null,
+        owner_email: state.pendingStoreSignup.email,
+        pin_code: state.pendingStoreSignup.pin,
+        approval_status: 'pending',
+        is_open: false
+      });
+      if (storeErr) return showToast('تعذر حفظ الطلب: ' + storeErr.message, 'bg-rose-600');
+
+      state.pendingStoreSignup = null;
+      state.storeAuthMode = 'login';
+      showToast('تم إرسال طلب متجرك للإدارة للمراجعة');
+      await fetchAllData();
+    }
+
+    async function registerDriver() {
+      const full_name = document.getElementById('drv-name').value.trim();
+      const phone = document.getElementById('drv-phone').value.trim();
+      const city = document.getElementById('drv-city').value.trim();
+      const vehicle_type = document.getElementById('drv-vehicle').value;
+      const email = document.getElementById('drv-email').value.trim().toLowerCase();
+      const password = document.getElementById('drv-password').value;
+      if (!full_name || !phone || !email || !password) return showToast('يرجى تعبئة جميع الحقول', 'bg-rose-600');
+
+      const { error } = await db.auth.signUp({ email, password });
+      if (error) return showToast('فشل إرسال الكود: ' + error.message, 'bg-rose-600');
+
+      state.pendingDriverSignup = { full_name, phone, city, vehicle_type, email };
+      state.driverAuthMode = 'verify';
+      showToast('تم إرسال كود التحقق إلى بريدك');
+      render();
+    }
+
+    async function verifyDriverOtp() {
+      const token = document.getElementById('drv-otp').value.trim();
+      if (!token || !state.pendingDriverSignup) return showToast('أدخل كود التحقق', 'bg-rose-600');
+
+      let verifyRes = await db.auth.verifyOtp({ email: state.pendingDriverSignup.email, token, type: 'signup' });
+      if (verifyRes.error) verifyRes = await db.auth.verifyOtp({ email: state.pendingDriverSignup.email, token, type: 'email' });
+      if (verifyRes.error) return showToast('كود التحقق غير صحيح: ' + verifyRes.error.message, 'bg-rose-600');
+
+      const { error: drvErr } = await db.from('drivers').insert({
+        id: 'd' + Date.now(),
+        user_id: verifyRes.data?.user?.id || null,
+        email: state.pendingDriverSignup.email,
+        full_name: state.pendingDriverSignup.full_name,
+        phone: state.pendingDriverSignup.phone,
+        vehicle_type: state.pendingDriverSignup.vehicle_type,
+        city: state.pendingDriverSignup.city,
+        approval_status: 'pending'
+      });
+      if (drvErr) return showToast('تعذر حفظ الطلب: ' + drvErr.message, 'bg-rose-600');
+
+      state.pendingDriverSignup = null;
+      state.driverAuthMode = 'login';
+      showToast('تم إرسال طلبك للإدارة للموافقة عليه');
+      await fetchAllData();
+    }
+
+    async function loginWithEmail(emailId, passId) {
+      const email = document.getElementById(emailId).value.trim().toLowerCase();
+      const password = document.getElementById(passId).value;
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) return showToast('بيانات الدخول غير صحيحة', 'bg-rose-600');
+      await fetchAllData();
+    }
+
+    async function adminLogin() {
+      const email = document.getElementById('admin-email').value.trim().toLowerCase();
+      const password = document.getElementById('admin-password').value;
+      if (email !== ADMIN_EMAIL.toLowerCase()) return showToast('غير مصرح', 'bg-rose-600');
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) return showToast('بيانات دخول الإدارة غير صحيحة', 'bg-rose-600');
+      await fetchAllData();
+    }
+
+    function unlockStorePin(storeId, expectedPin) {
+      const entered = document.getElementById('pin-input').value.trim();
+      if (entered !== String(expectedPin)) return showToast('الرقم السري غير صحيح', 'bg-rose-600');
+      state.pinUnlockedStoreId = storeId;
+      render();
+    }
+
+    async function logout() {
+      state.pinUnlockedStoreId = null;
+      await db.auth.signOut();
+      render();
+    }
+
+    // ============== عمليات الإدارة والمتجر والطلبات ==============
+    async function setStoreApproval(storeId, status) {
+      const { error } = await db.from('stores').update({ approval_status: status }).eq('id', storeId);
+      if (error) return showToast('تعذر تحديث حالة المتجر', 'bg-rose-600');
+      showToast(status === 'approved' ? 'تم قبول المتجر' : 'تم رفض المتجر');
+      await fetchAllData();
+    }
+
+    async function setDriverApproval(driverId, status) {
+      const { error } = await db.from('drivers').update({ approval_status: status }).eq('id', driverId);
+      if (error) return showToast('تعذر تحديث حالة المندوب', 'bg-rose-600');
+      showToast(status === 'approved' ? 'تم قبول المندوب' : 'تم رفض المندوب');
+      await fetchAllData();
+    }
+
+    async function adminAddStore() {
+      const name = document.getElementById('adm-store-name').value.trim();
+      const owner_email = document.getElementById('adm-store-email').value.trim().toLowerCase();
+      const category = document.getElementById('adm-store-cat').value;
+      if (!name) return showToast('اكتب اسم المتجر', 'bg-rose-600');
+      const icons = { 'مطعم': '🍽️', 'متجر': '🏪', 'حلويات': '🍰', 'سوبرماركت': '🛒' };
+      const id = 's' + Date.now();
+      const { error } = await db.from('stores').insert({
+        id, slug: 'store-' + Math.floor(100000 + Math.random() * 900000),
+        name, owner_email: owner_email || null, category, image: icons[category] || '🏪',
+        approval_status: 'approved', is_open: true, pin_code: '1234'
+      });
+      if (error) return showToast('تعذر إضافة المتجر: ' + error.message, 'bg-rose-600');
+      state.adminSelectedStoreId = id;
+      showToast('تمت إضافة المتجر');
+      await fetchAllData();
+    }
+
+    async function adminAddItem(storeId) {
+      const name = document.getElementById('adm-item-name').value.trim();
+      const price = Number(document.getElementById('adm-item-price').value);
+      if (!name || isNaN(price)) return showToast('أدخل اسم المنتج والسعر', 'bg-rose-600');
+      const { error } = await db.from('menu_items').insert({ id: 'i' + Date.now(), store_id: storeId, name, price, available: true });
+      if (error) return showToast('تعذر إضافة المنتج', 'bg-rose-600');
+      showToast('تمت إضافة المنتج');
+      await fetchAllData();
+    }
+
+    async function deleteStoreItem(itemId) {
+      await db.from('menu_items').delete().eq('id', itemId);
+      await fetchAllData();
+    }
+
+    async function updateItemPrice(itemId, price) {
+      await db.from('menu_items').update({ price: Number(price) || 0 }).eq('id', itemId);
+      showToast('تم تحديث السعر');
+    }
+
+    async function toggleItemAvail(itemId, available) {
+      await db.from('menu_items').update({ available }).eq('id', itemId);
+      await fetchAllData();
+    }
+
+    async function toggleStoreOpen(storeId, isOpen) {
+      await db.from('stores').update({ is_open: isOpen }).eq('id', storeId);
+      await fetchAllData();
+    }
+
+    async function deleteStore(storeId) {
+      if (!confirm('هل تريد حذف هذا المتجر؟')) return;
+      await db.from('stores').delete().eq('id', storeId);
+      state.adminSelectedStoreId = null;
+      await fetchAllData();
+    }
+
+    function addToCart(storeId, itemId) {
+      const store = state.stores.find(s => s.id === storeId);
+      const item = state.items.find(i => i.id === itemId);
+      if (cart.length > 0 && cart[0].storeId !== storeId) cart = [];
+      const found = cart.find(c => c.id === itemId);
+      if (found) found.qty += 1;
+      else cart.push({ id: item.id, name: item.name, price: Number(item.price), qty: 1, storeId, storeName: store.name });
+      showToast(`تمت إضافة "${item.name}"`);
+      render();
+    }
+
+    function changeQty(idx, delta) {
+      cart[idx].qty += delta;
+      if (cart[idx].qty <= 0) cart.splice(idx, 1);
+      render();
+    }
+
+    async function placeOrder() {
+      if (!cart.length) return;
+      const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const delivery = calcDelivery(subtotal, state.settings);
+      const payload = {
+        order_code: String(Math.floor(1000 + Math.random() * 9000)),
+        store_id: cart[0].storeId,
+        store_name: cart[0].storeName,
+        customer_name: document.getElementById('cust-name').value.trim() || 'زبون',
+        address: document.getElementById('cust-addr').value.trim() || 'غير محدد',
+        items: cart,
+        subtotal,
+        delivery_fee: delivery.fee,
+        payer: state.settings.payer,
+        customer_total: delivery.customerTotal,
+        status: 'pending'
+      };
+      const { error } = await db.from('orders').insert(payload);
+      if (error) return showToast('تعذر إرسال الطلب', 'bg-rose-600');
+      cart = [];
+      selectedStoreId = null;
+      showToast('تم إرسال الطلب بنجاح!');
+      await fetchAllData();
+    }
+
+    async function updateOrderStatus(id, status) {
+      await db.from('orders').update({ status }).eq('id', id);
+      await fetchAllData();
+    }
+
+    async function saveAdminSettings() {
+      const payload = {
+        base_fee: Number(document.getElementById('adm-base').value) || 0,
+        threshold: Number(document.getElementById('adm-thresh').value) || 0,
+        discounted_fee: Number(document.getElementById('adm-disc').value) || 0,
+        payer: document.getElementById('adm-payer').value
+      };
+      await db.from('settings').update(payload).eq('id', 1);
+      showToast('تم حفظ الإعدادات');
+      await fetchAllData();
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      if (state.loading) {
+        app.innerHTML = '<div class="p-12 text-center text-slate-500 font-bold">جاري التحميل...</div>';
         return;
       }
-
-      statusCard.className = `banner ${driver.approval_status === 'approved' ? 'ok' : 'warn'}`;
-      statusCard.textContent = `حالة السائق (${driver.name || ''}): ${driver.approval_status}`;
-
-      if (driver.approval_status !== 'approved') {
-        pinGate.classList.add('hidden');
-        panel.classList.add('hidden');
+      if (state.errorMsg) {
+        app.innerHTML = `<div class="max-w-xl mx-auto my-10 bg-rose-50 border border-rose-200 text-rose-800 p-5 rounded-2xl text-sm font-bold">تعذر الاتصال بقاعدة البيانات: ${state.errorMsg}</div>`;
         return;
       }
-
-      if (unlockedDriver?.id === driver.id) {
-        pinGate.classList.add('hidden');
-        panel.classList.remove('hidden');
-      } else {
-        pinGate.classList.remove('hidden');
-        panel.classList.add('hidden');
-      }
+      const { route, storeSlug } = getRouteInfo();
+      if (route === 'store') app.innerHTML = renderStore(storeSlug);
+      else if (route === 'driver') app.innerHTML = renderDriver();
+      else if (route === 'admin') app.innerHTML = renderAdmin();
+      else app.innerHTML = renderCustomer();
     }
 
-    async function unlockDriverWithPin() {
-      const pin = document.getElementById('driverPinInput').value.trim();
-      const { data: drivers } = await supabaseClient
-        .from('drivers')
-        .select('*')
-        .eq('owner_email', currentUser.email.toLowerCase())
-        .limit(1);
-      const driver = drivers?.[0];
-      if (!driver || driver.pin_code !== pin) return showBanner('رمز PIN غير صحيح.', 'err');
-      unlockedDriver = driver;
-      await loadDriverDashboard();
-    }
-
-    async function loadAdminDashboard() {
-      const isAdmin = currentUser?.email?.toLowerCase() === ADMIN_EMAIL;
-      document.getElementById('adminLoginBox').classList.toggle('hidden', isAdmin);
-      document.getElementById('adminPanel').classList.toggle('hidden', !isAdmin);
-      if (!isAdmin) return;
-
-      const [{ data: stores }, { data: drivers }] = await Promise.all([
-        supabaseClient.from('stores').select('*').order('id', { ascending: false }),
-        supabaseClient.from('drivers').select('*').order('id', { ascending: false })
-      ]);
-
-      document.getElementById('adminStoresTable').innerHTML = renderApprovalTable(stores || [], 'stores');
-      document.getElementById('adminDriversTable').innerHTML = renderApprovalTable(drivers || [], 'drivers');
-    }
-
-    function renderApprovalTable(rows, tableName) {
-      if (!rows.length) return '<p class="muted">لا توجد طلبات.</p>';
-      return `<table><thead><tr><th>الاسم</th><th>البريد</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>${
-        rows.map((r) => `
-          <tr>
-            <td>${r.name || '-'}</td>
-            <td>${r.owner_email || '-'}</td>
-            <td><span class="badge ${r.approval_status || 'pending'}">${r.approval_status || 'pending'}</span></td>
-            <td class="row">
-              <button class="primary" onclick="setApproval('${tableName}', ${r.id}, 'approved')">قبول</button>
-              <button class="danger" onclick="setApproval('${tableName}', ${r.id}, 'rejected')">رفض</button>
-            </td>
-          </tr>
-        `).join('')
-      }</tbody></table>`;
-    }
-
-    async function setApproval(tableName, id, status) {
-      const { error } = await supabaseClient
-        .from(tableName)
-        .update({ approval_status: status })
-        .eq('id', id);
-      if (error) return showBanner(`تعذر التحديث: ${error.message}`, 'err');
-      showBanner('تم تحديث حالة الطلب.', 'ok');
-      await loadAdminDashboard();
-    }
-
-    window.addEventListener('hashchange', () => navigate(getInitialRoute()));
-    (async function init() {
-      navigate(getInitialRoute());
-      await handleEmailConfirmFlow();
-      await refreshRoleViews();
-    })();
+    window.addEventListener('hashchange', render);
+    fetchAllData();
+    subscribeRealtime();
   </script>
 </body>
 </html>
