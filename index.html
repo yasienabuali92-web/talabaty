@@ -118,6 +118,7 @@
             <div class="flex items-center justify-between px-3 py-2.5 border-t border-slate-100">
               <div class="flex items-center gap-3">
                 <span class="min-w-[2.5rem] text-center bg-emerald-600 text-white text-base font-extrabold rounded-lg py-0.5">${esc(i.qty)}×</span>
+                ${i.image_url ? `<img src="${esc(i.image_url)}" alt="" onclick="viewImage(this.src)" class="w-12 h-12 object-cover rounded-lg cursor-zoom-in">` : ''}
                 <span class="font-extrabold">${esc(i.name)}</span>
               </div>
               <span class="text-sm font-bold text-slate-500">${Number(i.price) * Number(i.qty)} ₪</span>
@@ -133,6 +134,73 @@
           ${ph ? `<div>📞 <a class="text-blue-600 font-bold underline" dir="ltr" href="tel:${esc(ph)}">${esc(ph)}</a></div>` : ''}
           <div>📍 ${esc(orderAddress(o))}</div>
         </div>`;
+    }
+
+    function itemThumb(item, cls) {
+      return item.image_url
+        ? `<img src="${esc(item.image_url)}" alt="" loading="lazy" onclick="viewImage(this.src)" class="${cls} object-cover rounded-xl bg-slate-100 cursor-zoom-in">`
+        : `<div class="${cls} rounded-xl bg-slate-100 flex items-center justify-center text-xl text-slate-300">🍽️</div>`;
+    }
+    function viewImage(url) {
+      const d = document.createElement('div');
+      d.className = 'fixed inset-0 z-[70] bg-black/80 flex items-center justify-center p-4 cursor-zoom-out';
+      d.onclick = () => d.remove();
+      d.innerHTML = `<img src="${esc(url)}" class="max-w-full max-h-full rounded-2xl shadow-2xl">`;
+      document.body.appendChild(d);
+    }
+    function photoButtons(onchange) {
+      return `
+        <label class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-xl text-xs font-bold">📷 تصوير
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="${onchange}">
+        </label>
+        <label class="cursor-pointer bg-slate-700 hover:bg-slate-800 text-white px-3 py-2 rounded-xl text-xs font-bold">🖼️ من المعرض
+          <input type="file" accept="image/*" class="hidden" onchange="${onchange}">
+        </label>`;
+    }
+    async function compressImage(file, max = 900, q = 0.82) {
+      let src = null, w = 0, h = 0;
+      if (window.createImageBitmap) {
+        try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); w = src.width; h = src.height; } catch (e) { src = null; }
+      }
+      if (!src) {
+        src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
+        w = src.naturalWidth; h = src.naturalHeight;
+      }
+      const k = Math.min(1, max / Math.max(w, h));
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(src, 0, 0, c.width, c.height);
+      return await new Promise(res => c.toBlob(b => res(b), 'image/jpeg', q));
+    }
+    async function uploadItemImage(blob, itemId) {
+      const path = `items/${itemId}-${Date.now()}.jpg`;
+      const { error } = await db.storage.from('product-images').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw new Error(error.message);
+      return db.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+    }
+    async function pickItemPhoto(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const blob = await compressImage(file);
+        state.pendingItemImage = { blob, url: URL.createObjectURL(blob) };
+        render();
+      } catch (e) { showToast('تعذر قراءة الصورة', 'bg-rose-600'); }
+    }
+    async function changeItemPhoto(itemId, input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        showToast('جاري رفع الصورة...', 'bg-blue-600');
+        const blob = await compressImage(file);
+        const url = await uploadItemImage(blob, itemId);
+        const { data, error } = await db.from('menu_items').update({ image_url: url }).eq('id', itemId).select();
+        if (error || !data || !data.length) throw new Error(error ? error.message : 'تأكد من وجود عمود image_url');
+        showToast('تم تحديث صورة المنتج');
+        await fetchAllData();
+      } catch (e) { showToast('تعذر رفع الصورة: ' + e.message, 'bg-rose-600'); }
     }
 
     function checkoutHtml() {
@@ -271,6 +339,7 @@
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 ${storeItems.map(item => `
                   <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col justify-between ${!item.available ? 'opacity-60' : ''}">
+                    ${item.image_url ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" onclick="viewImage(this.src)" class="w-full h-40 object-cover rounded-xl mb-3 bg-slate-100 cursor-zoom-in">` : ''}
                     <div>
                       <div class="flex items-start justify-between gap-2">
                         <h3 class="font-bold text-lg">${item.name}</h3>
@@ -561,9 +630,12 @@
               <div class="space-y-2">
                 ${storeItems.map(item => `
                   <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
-                    <div>
-                      <span class="font-bold text-sm block">${item.name}</span>
-                      <span class="text-xs text-emerald-700 font-bold">${item.price} ₪</span>
+                    <div class="flex items-center gap-3">
+                      ${itemThumb(item, 'w-11 h-11')}
+                      <div>
+                        <span class="font-bold text-sm block">${esc(item.name)}</span>
+                        <span class="text-xs text-emerald-700 font-bold">${item.price} ₪</span>
+                      </div>
                     </div>
                     <button onclick="toggleItemAvail('${item.id}', ${!item.available})"
                       class="px-4 py-1.5 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
@@ -828,16 +900,29 @@
                   ${selectedStore ? `<button onclick="deleteStore('${selectedStore.id}')" class="bg-rose-100 text-rose-700 px-3 py-2 rounded-xl text-xs font-bold">حذف المتجر</button>` : ''}
                 </div>
                 ${selectedStore ? `
-                  <div class="flex gap-2 mb-4">
-                    <input id="adm-item-name" type="text" placeholder="اسم المنتج الجديد" class="flex-1 border rounded-xl px-3 py-2 text-sm" />
-                    <input id="adm-item-price" type="number" placeholder="السعر ₪" class="w-28 border rounded-xl px-3 py-2 text-sm" />
-                    <button onclick="adminAddItem('${selectedStore.id}')" class="bg-emerald-600 text-white px-5 py-2 rounded-xl text-sm font-bold">إضافة منتج</button>
+                  <div class="bg-slate-50 border rounded-xl p-3 mb-4 space-y-3">
+                    <div class="flex gap-2">
+                      <input id="adm-item-name" type="text" placeholder="اسم المنتج الجديد" class="flex-1 border rounded-xl px-3 py-2 text-sm" />
+                      <input id="adm-item-price" type="number" placeholder="السعر ₪" class="w-28 border rounded-xl px-3 py-2 text-sm" />
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <div class="w-16 h-16 rounded-xl bg-white border flex items-center justify-center overflow-hidden text-2xl text-slate-300">
+                        ${state.pendingItemImage ? `<img src="${state.pendingItemImage.url}" class="w-full h-full object-cover">` : '📷'}
+                      </div>
+                      ${photoButtons('pickItemPhoto(this)')}
+                      ${state.pendingItemImage ? `<button onclick="state.pendingItemImage=null; render();" class="text-xs font-bold text-rose-600 px-2">إزالة الصورة</button>` : ''}
+                      <button onclick="adminAddItem('${selectedStore.id}')" class="ms-auto bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl text-sm font-bold">إضافة منتج</button>
+                    </div>
                   </div>
                   <div class="space-y-2">
                     ${selectedStoreItems.map(item => `
                       <div class="flex flex-wrap items-center justify-between bg-slate-50 p-3 rounded-xl gap-2">
-                        <span class="font-bold text-sm">${item.name}</span>
+                        <div class="flex items-center gap-3">
+                          ${itemThumb(item, 'w-12 h-12')}
+                          <span class="font-bold text-sm">${esc(item.name)}</span>
+                        </div>
                         <div class="flex items-center gap-2">
+                          ${photoButtons(`changeItemPhoto('${item.id}', this)`)}
                           <input type="number" value="${item.price}" onchange="updateItemPrice('${item.id}', this.value)" class="w-20 border rounded-lg px-2 py-1 text-xs font-bold text-center" />
                           <button onclick="deleteStoreItem('${item.id}')" class="px-3 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-700">حذف</button>
                         </div>
@@ -1028,6 +1113,8 @@
       });
       if (error) return showToast('تعذر إضافة المتجر: ' + error.message, 'bg-rose-600');
       state.adminSelectedStoreId = id;
+      document.getElementById('adm-store-name').value = '';
+      document.getElementById('adm-store-email').value = '';
       showToast('تمت إضافة المتجر');
       await fetchAllData();
     }
@@ -1036,8 +1123,21 @@
       const name = document.getElementById('adm-item-name').value.trim();
       const price = Number(document.getElementById('adm-item-price').value);
       if (!name || isNaN(price)) return showToast('أدخل اسم المنتج والسعر', 'bg-rose-600');
-      const { error } = await db.from('menu_items').insert({ id: 'i' + Date.now(), store_id: storeId, name, price, available: true });
-      if (error) return showToast('تعذر إضافة المنتج', 'bg-rose-600');
+      const id = 'i' + Date.now();
+      let image_url = null;
+      if (state.pendingItemImage) {
+        try {
+          showToast('جاري رفع الصورة...', 'bg-blue-600');
+          image_url = await uploadItemImage(state.pendingItemImage.blob, id);
+        } catch (e) { return showToast('تعذر رفع الصورة: ' + e.message, 'bg-rose-600'); }
+      }
+      const row = { id, store_id: storeId, name, price, available: true };
+      if (image_url) row.image_url = image_url;
+      const { error } = await db.from('menu_items').insert(row);
+      if (error) return showToast('تعذر إضافة المنتج' + (image_url ? ' — تأكد من إضافة عمود image_url في الجدول' : ''), 'bg-rose-600');
+      state.pendingItemImage = null;
+      document.getElementById('adm-item-name').value = '';
+      document.getElementById('adm-item-price').value = '';
       showToast('تمت إضافة المنتج');
       await fetchAllData();
     }
@@ -1075,7 +1175,7 @@
       if (cart.length > 0 && cart[0].storeId !== storeId) cart = [];
       const found = cart.find(c => c.id === itemId);
       if (found) found.qty += 1;
-      else cart.push({ id: item.id, name: item.name, price: Number(item.price), qty: 1, storeId, storeName: store.name });
+      else cart.push({ id: item.id, name: item.name, price: Number(item.price), qty: 1, storeId, storeName: store.name, image_url: item.image_url || null });
       showToast(`تمت إضافة "${item.name}"`);
       render();
     }
@@ -1267,7 +1367,7 @@
 
   function snapshot(app) {
     const vals = {};
-    app.querySelectorAll('input[id],select[id],textarea[id]').forEach(e => vals[e.id] = e.value);
+    app.querySelectorAll('input[id]:not([type=file]),select[id],textarea[id]').forEach(e => vals[e.id] = e.value);
     const a = document.activeElement;
     const cm = $('cart-modal');
     return {
