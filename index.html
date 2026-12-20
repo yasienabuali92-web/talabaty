@@ -37,12 +37,12 @@
     const SUPABASE_URL = 'https://jkaqqhmxsefsmfhzuslx.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_SgXhnWz6P2iGd5FAzZCbgA_D59PXWLu';
 
-    // الحساب الوحيد المسموح له بدخول صفحة الإدارة
-    const ADMIN_EMAIL = 'yasienabuali92@gmail.com'.toLowerCase();
+    // الحساب الوحيد للإدارة (لا يوجد إنشاء حساب للإدارة)
+    const ADMIN_EMAIL = 'yasienabuali92@gmail.com';
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    let state = {
+    const state = {
       settings: { base_fee: 10, threshold: 80, discounted_fee: 0, payer: 'customer' },
       stores: [],
       items: [],
@@ -50,9 +50,9 @@
       drivers: [],
       session: null,
       pinUnlockedStoreId: null,
-      authMode: 'login', // 'login' | 'signup' | 'verify'
-      pendingSignup: null,
-      driverAuthMode: 'login', // 'login' | 'signup' | 'verify'
+      storeAuthMode: 'login',       // 'login' | 'signup' | 'verify'
+      pendingStoreSignup: null,
+      driverAuthMode: 'login',      // 'login' | 'signup' | 'verify'
       pendingDriverSignup: null,
       adminSelectedStoreId: null,
       loading: true,
@@ -68,6 +68,12 @@
       ready: { text: 'جاهز للاستلام', cls: 'bg-purple-100 text-purple-800' },
       delivering: { text: 'قيد التوصيل', cls: 'bg-indigo-100 text-indigo-800' },
       delivered: { text: 'تم التسليم', cls: 'bg-emerald-100 text-emerald-800' }
+    };
+
+    const APPROVAL_LABELS = {
+      pending: { text: 'بانتظار القبول', cls: 'bg-amber-100 text-amber-800' },
+      approved: { text: 'مقبول', cls: 'bg-emerald-100 text-emerald-700' },
+      rejected: { text: 'مرفوض', cls: 'bg-rose-100 text-rose-700' }
     };
 
     function showToast(msg, color = 'bg-emerald-600') {
@@ -139,7 +145,7 @@
       });
     }
 
-    // ============== 1. صفحة الزبون ==============
+    // ============== 1. الزبون ==============
     function renderCustomer() {
       const approvedStores = state.stores.filter(s => (s.approval_status || 'approved') === 'approved');
       const openStore = selectedStoreId ? approvedStores.find(s => s.id === selectedStoreId) : null;
@@ -296,7 +302,7 @@
       `;
     }
 
-    // ============== 2. بوابة المتجر ==============
+    // ============== 2. المتجر ==============
     function renderStore(storeSlug) {
       if (!state.session) {
         return `
@@ -304,22 +310,22 @@
             <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
               <h1 class="text-xl font-extrabold">🔐 بوابة المتاجر والمطاعم</h1>
               <div class="flex gap-2 text-xs font-bold">
-                <button onclick="state.authMode='login'; render();" class="px-3 py-1.5 rounded-lg ${state.authMode==='login'?'bg-white text-blue-700':'bg-blue-800'}">تسجيل دخول</button>
-                <button onclick="state.authMode='signup'; render();" class="px-3 py-1.5 rounded-lg ${state.authMode==='signup'?'bg-white text-blue-700':'bg-blue-800'}">تقديم طلب متجر جديد</button>
+                <button onclick="state.storeAuthMode='login'; render();" class="px-3 py-1.5 rounded-lg ${state.storeAuthMode==='login'?'bg-white text-blue-700':'bg-blue-800'}">تسجيل دخول</button>
+                <button onclick="state.storeAuthMode='signup'; render();" class="px-3 py-1.5 rounded-lg ${state.storeAuthMode==='signup'?'bg-white text-blue-700':'bg-blue-800'}">إنشاء حساب وتقديم طلب</button>
               </div>
             </div>
           </header>
           <main class="max-w-md mx-auto px-4 py-10">
             <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-3">
-              ${state.authMode === 'verify' ? `
+              ${state.storeAuthMode === 'verify' ? `
                 <h2 class="text-lg font-extrabold">تأكيد كود التحقق</h2>
-                <p class="text-xs text-slate-500">أدخل كود التحقق المرسل إلى <strong>${state.pendingSignup?.email || ''}</strong> لإرسال طلب المتجر للإدارة.</p>
-                <input id="otp-code" type="text" placeholder="كود التحقق (OTP)" class="w-full border rounded-xl px-3 py-2.5 text-sm text-center tracking-widest font-bold" />
-                <button onclick="verifySignupOtp()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-bold">تأكيد وإرسال الطلب للإدارة</button>
-                <button onclick="resendSignupOtp()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold">إعادة إرسال الكود</button>
-              ` : state.authMode === 'signup' ? `
-                <h2 class="text-lg font-extrabold">تقديم طلب انضمام متجر جديد</h2>
-                <p class="text-xs text-slate-500">بعد تأكيد الإيميل سيصل طلبك للإدارة للموافقة أو الرفض.</p>
+                <p class="text-xs text-slate-500">أدخل كود التحقق المرسل إلى <strong>${state.pendingStoreSignup?.email || ''}</strong> لإرسال طلب المتجر للإدارة.</p>
+                <input id="store-otp" type="text" placeholder="كود التحقق (OTP)" class="w-full border rounded-xl px-3 py-2.5 text-sm text-center tracking-widest font-bold" />
+                <button onclick="verifyStoreOtp()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-bold">تأكيد وإرسال الطلب للإدارة</button>
+                <button onclick="resendOtp(state.pendingStoreSignup?.email)" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold">إعادة إرسال الكود</button>
+              ` : state.storeAuthMode === 'signup' ? `
+                <h2 class="text-lg font-extrabold">إنشاء حساب متجر وتقديم طلب</h2>
+                <p class="text-xs text-slate-500">بعد تأكيد الكود سيُعرض طلبك على الإدارة للقبول أو الرفض.</p>
                 <input id="reg-store-name" type="text" placeholder="اسم المتجر أو المطعم" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
                 <select id="reg-store-cat" class="w-full border rounded-xl px-3 py-2.5 text-sm">
                   <option value="مطعم">مطعم</option>
@@ -327,15 +333,15 @@
                   <option value="حلويات">حلويات</option>
                   <option value="سوبرماركت">سوبرماركت</option>
                 </select>
-                <input id="reg-email" type="email" placeholder="البريد الإلكتروني الخاص بالمتجر" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="reg-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="reg-pin" type="password" maxlength="6" placeholder="رقم سري خاص بالمتجر (PIN)" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="reg-store-email" type="email" placeholder="البريد الإلكتروني الخاص بالمتجر" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="reg-store-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="reg-store-pin" type="password" maxlength="6" placeholder="رقم سري خاص بالمتجر (PIN)" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
                 <button onclick="registerStore()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">إرسال كود التحقق</button>
               ` : `
                 <h2 class="text-lg font-extrabold">تسجيل دخول المتجر</h2>
-                <input id="login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="login-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <button onclick="storeLogin()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول</button>
+                <input id="store-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="store-login-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="loginWithEmail('store-login-email', 'store-login-password')" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول</button>
               `}
             </div>
           </main>
@@ -343,9 +349,10 @@
       }
 
       const user = state.session.user;
+      const email = (user.email || '').toLowerCase();
       const store = storeSlug
         ? state.stores.find(s => s.slug === storeSlug || s.id === storeSlug)
-        : state.stores.find(s => s.owner_id === user.id || (s.owner_email || '').toLowerCase() === (user.email || '').toLowerCase());
+        : state.stores.find(s => s.owner_id === user.id || (s.owner_email || '').toLowerCase() === email);
 
       if (!store) {
         return `
@@ -361,7 +368,7 @@
         `;
       }
 
-      const isOwner = store.owner_id === user.id || (store.owner_email || '').toLowerCase() === (user.email || '').toLowerCase();
+      const isOwner = store.owner_id === user.id || (store.owner_email || '').toLowerCase() === email;
       if (!isOwner) {
         return `
           <main class="max-w-lg mx-auto px-4 py-16 text-center">
@@ -385,7 +392,7 @@
             <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
               <div class="text-4xl">⏳</div>
               <h2 class="text-xl font-extrabold">${store.name}</h2>
-              <p class="text-sm text-slate-600">تم استلام طلب انضمام متجرك بنجاح، وهو الآن بانتظار موافقة الإدارة.</p>
+              <p class="text-sm text-slate-600">تم استلام طلب متجرك وهو الآن بانتظار قبول أو رفض الإدارة.</p>
             </div>
           </main>
         `;
@@ -403,7 +410,7 @@
             <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
               <div class="text-4xl">🚫</div>
               <h2 class="text-xl font-extrabold">${store.name}</h2>
-              <p class="text-sm text-slate-600">نأسف، تم رفض طلب تسجيل هذا المتجر من قبل الإدارة.</p>
+              <p class="text-sm text-slate-600">تم رفض طلب انضمام هذا المتجر من قبل الإدارة.</p>
             </div>
           </main>
         `;
@@ -472,7 +479,7 @@
           </section>
           <section class="bg-white rounded-2xl p-5 shadow-sm">
             <h2 class="text-lg font-extrabold mb-2">حالة الأصناف (متوفر / نفذ)</h2>
-            <p class="text-xs text-slate-500 mb-4">إضافة المنتجات الجديدة وتعديل الأسعار تتم من قبل الإدارة فقط.</p>
+            <p class="text-xs text-slate-500 mb-4">إضافة المنتجات والمطاعم وتعديل الأسعار تتم من الإدارة فقط.</p>
             ${storeItems.length === 0 ? `<p class="text-slate-400 text-sm py-6 text-center">لم تقم الإدارة بإضافة أصناف لهذا المتجر بعد.</p>` : `
               <div class="space-y-2">
                 ${storeItems.map(item => `
@@ -483,7 +490,7 @@
                     </div>
                     <button onclick="toggleItemAvail('${item.id}', ${!item.available})"
                       class="px-4 py-1.5 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
-                      ${item.available ? 'متوفر (اضغط إذا نفذ)' : 'نفذ (اضغط للتوفير)'}
+                      ${item.available ? 'متوفر (نفذ)' : 'نفذ (توفير)'}
                     </button>
                   </div>
                 `).join('')}
@@ -494,7 +501,7 @@
       `;
     }
 
-    // ============== 3. صفحة عامل التوصيل ==============
+    // ============== 3. عامل التوصيل ==============
     function renderDriver() {
       if (!state.session) {
         return `
@@ -514,13 +521,13 @@
                 <p class="text-xs text-slate-500">أدخل الكود المرسل إلى <strong>${state.pendingDriverSignup?.email || ''}</strong> لإرسال طلبك للإدارة.</p>
                 <input id="drv-otp" type="text" placeholder="كود التحقق (OTP)" class="w-full border rounded-xl px-3 py-2.5 text-sm text-center tracking-widest font-bold" />
                 <button onclick="verifyDriverOtp()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-bold">تأكيد وإرسال الطلب</button>
-                <button onclick="resendDriverOtp()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold">إعادة إرسال الكود</button>
+                <button onclick="resendOtp(state.pendingDriverSignup?.email)" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-bold">إعادة إرسال الكود</button>
               ` : state.driverAuthMode === 'signup' ? `
-                <h2 class="text-lg font-extrabold">تسجيل حساب عامل توصيل جديد</h2>
-                <p class="text-xs text-slate-500">بعد التحقق من الإيميل سيخضع حسابك لموافقة الإدارة.</p>
+                <h2 class="text-lg font-extrabold">تسجيل حساب عامل توصيل</h2>
+                <p class="text-xs text-slate-500">أدخل بياناتك كاملة وانتظر قبول الإدارة قبل فتح الطلبات.</p>
                 <input id="drv-name" type="text" placeholder="الاسم الكامل" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="drv-phone" type="tel" placeholder="رقم الجوال / واتساب" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="drv-city" type="text" placeholder="المدينة أو المنطقة (مثال: رام الله)" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="drv-phone" type="tel" placeholder="رقم الجوال" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="drv-city" type="text" placeholder="المدينة / المنطقة" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
                 <select id="drv-vehicle" class="w-full border rounded-xl px-3 py-2.5 text-sm">
                   <option value="دراجة نارية">دراجة نارية</option>
                   <option value="سيارة">سيارة</option>
@@ -530,10 +537,10 @@
                 <input id="drv-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
                 <button onclick="registerDriver()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold">إرسال كود التحقق</button>
               ` : `
-                <h2 class="text-lg font-extrabold">دخول المندوب</h2>
-                <input id="driver-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="driver-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <button onclick="driverLogin()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول</button>
+                <h2 class="text-lg font-extrabold">دخول عامل التوصيل</h2>
+                <input id="driver-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <input id="driver-login-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="loginWithEmail('driver-login-email', 'driver-login-password')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول</button>
               `}
             </div>
           </main>
@@ -562,7 +569,7 @@
         return `
           <header class="bg-amber-600 text-white">
             <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
-              <h1 class="text-xl font-extrabold">⏳ طلبك قيد مراجعة الإدارة</h1>
+              <h1 class="text-xl font-extrabold">⏳ طلبك بانتظار قبول الإدارة</h1>
               <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
             </div>
           </header>
@@ -570,7 +577,7 @@
             <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
               <div class="text-4xl">⏳</div>
               <h2 class="text-xl font-extrabold">${driver.full_name}</h2>
-              <p class="text-sm text-slate-600">تم استلام بياناتك (${driver.phone} • ${driver.vehicle_type}) وبانتظار موافقة الإدارة لفتح واجهة الطلبات.</p>
+              <p class="text-sm text-slate-600">بياناتك: ${driver.phone} • ${driver.vehicle_type} • ${driver.city || '-'}</p>
             </div>
           </main>
         `;
@@ -588,7 +595,7 @@
             <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
               <div class="text-4xl">🚫</div>
               <h2 class="text-xl font-extrabold">${driver.full_name}</h2>
-              <p class="text-sm text-slate-600">نأسف، تم رفض طلب تسجيلك كعامل توصيل من قبل الإدارة.</p>
+              <p class="text-sm text-slate-600">نأسف، تم رفض طلب تسجيلك من قبل الإدارة.</p>
             </div>
           </main>
         `;
@@ -628,10 +635,10 @@
       `;
     }
 
-    // ============== 4. صفحة الإدارة ==============
+    // ============== 4. الإدارة (حساب واحد فقط) ==============
     function renderAdmin() {
       const userEmail = (state.session?.user?.email || '').toLowerCase();
-      if (!state.session || userEmail !== ADMIN_EMAIL) {
+      if (!state.session || userEmail !== ADMIN_EMAIL.toLowerCase()) {
         return `
           <header class="bg-slate-800 text-white">
             <div class="max-w-6xl mx-auto px-4 py-4">
@@ -641,9 +648,9 @@
           <main class="max-w-md mx-auto px-4 py-12">
             <div class="bg-white rounded-2xl p-6 shadow-sm space-y-3">
               <h2 class="text-lg font-extrabold">دخول مدير النظام فقط</h2>
-              <p class="text-xs text-slate-500">لا يمكن لأي شخص إنشاء حساب إدارة. الدخول مخصص لصاحب النظام فقط.</p>
-              ${state.session && userEmail !== ADMIN_EMAIL ? `<p class="text-xs text-rose-600 font-bold">الحساب الحالي (${userEmail}) ليس حساب إدارة.</p>` : ''}
-              <input id="admin-email" type="email" placeholder="البريد الإلكتروني للإدارة" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
+              <p class="text-xs text-slate-500">لا يمكن لأي شخص إنشاء حساب إدارة.</p>
+              ${state.session && userEmail !== ADMIN_EMAIL.toLowerCase() ? `<p class="text-xs text-rose-600 font-bold">الحساب الحالي (${userEmail}) ليس حساب إدارة.</p>` : ''}
+              <input id="admin-email" type="email" value="${ADMIN_EMAIL}" readonly class="w-full border bg-slate-100 rounded-xl px-3 py-2.5 text-sm font-bold" />
               <input id="admin-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
               <button onclick="adminLogin()" class="w-full bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-xl text-sm font-bold">تسجيل الدخول</button>
             </div>
@@ -654,7 +661,6 @@
       const pendingStores = state.stores.filter(s => (s.approval_status || 'pending') === 'pending');
       const approvedStores = state.stores.filter(s => s.approval_status === 'approved');
       const pendingDrivers = state.drivers.filter(d => (d.approval_status || 'pending') === 'pending');
-      const approvedDrivers = state.drivers.filter(d => d.approval_status === 'approved');
       const totalSales = state.orders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
       const selectedStore = approvedStores.find(s => s.id === (state.adminSelectedStoreId || approvedStores[0]?.id)) || approvedStores[0] || null;
       const selectedStoreItems = selectedStore ? state.items.filter(i => i.store_id === selectedStore.id) : [];
@@ -675,41 +681,47 @@
           </div>
 
           <section class="bg-white p-6 rounded-2xl shadow-sm">
-            <h2 class="text-lg font-extrabold mb-4">طلبات انضمام المتاجر الجديدة (${pendingStores.length})</h2>
-            ${pendingStores.length === 0 ? `<p class="text-sm text-slate-400">لا توجد طلبات متاجر جديدة بانتظار المراجعة.</p>` : `
+            <h2 class="text-lg font-extrabold mb-4">طلبات انضمام المتاجر (${pendingStores.length} معلقة)</h2>
+            ${state.stores.length === 0 ? `<p class="text-sm text-slate-400">لا توجد متاجر.</p>` : `
               <div class="space-y-3">
-                ${pendingStores.map(s => `
-                  <div class="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 p-4 rounded-xl">
-                    <div>
-                      <div class="font-bold">${s.image} ${s.name} (${s.category})</div>
-                      <div class="text-xs text-slate-600">الإيميل: ${s.owner_email || '-'}</div>
+                ${state.stores.map(s => {
+                  const ap = APPROVAL_LABELS[s.approval_status || 'pending'];
+                  return `
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border p-4 rounded-xl">
+                      <div>
+                        <div class="font-bold">${s.image} ${s.name} <span class="text-xs px-2 py-0.5 rounded-full ${ap.cls}">${ap.text}</span></div>
+                        <div class="text-xs text-slate-600">${s.category} • ${s.owner_email || '-'}</div>
+                      </div>
+                      <div class="flex gap-2">
+                        ${s.approval_status !== 'approved' ? `<button onclick="setStoreApproval('${s.id}', 'approved')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">قبول</button>` : ''}
+                        ${s.approval_status !== 'rejected' ? `<button onclick="setStoreApproval('${s.id}', 'rejected')" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">رفض</button>` : ''}
+                      </div>
                     </div>
-                    <div class="flex gap-2">
-                      <button onclick="setStoreApproval('${s.id}', 'approved')" class="bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold">قبول المتجر</button>
-                      <button onclick="setStoreApproval('${s.id}', 'rejected')" class="bg-rose-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold">رفض</button>
-                    </div>
-                  </div>
-                `).join('')}
+                  `;
+                }).join('')}
               </div>
             `}
           </section>
 
           <section class="bg-white p-6 rounded-2xl shadow-sm">
-            <h2 class="text-lg font-extrabold mb-4">طلبات عوامل التوصيل (${pendingDrivers.length} بانتظار القرار • ${approvedDrivers.length} مقبول)</h2>
-            ${state.drivers.length === 0 ? `<p class="text-sm text-slate-400">لا توجد طلبات مناديب حالياً.</p>` : `
+            <h2 class="text-lg font-extrabold mb-4">طلبات عوامل التوصيل (${pendingDrivers.length} معلقة)</h2>
+            ${state.drivers.length === 0 ? `<p class="text-sm text-slate-400">لا توجد طلبات مناديب.</p>` : `
               <div class="space-y-3">
-                ${state.drivers.map(d => `
-                  <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border p-4 rounded-xl">
-                    <div>
-                      <div class="font-bold">${d.full_name} <span class="text-xs px-2 py-0.5 rounded-full ${d.approval_status==='approved'?'bg-emerald-100 text-emerald-700':d.approval_status==='rejected'?'bg-rose-100 text-rose-700':'bg-amber-100 text-amber-800'}">${d.approval_status}</span></div>
-                      <div class="text-xs text-slate-600">${d.email} • ${d.phone} • ${d.vehicle_type} • ${d.city || '-'}</div>
+                ${state.drivers.map(d => {
+                  const ap = APPROVAL_LABELS[d.approval_status || 'pending'];
+                  return `
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border p-4 rounded-xl">
+                      <div>
+                        <div class="font-bold">${d.full_name} <span class="text-xs px-2 py-0.5 rounded-full ${ap.cls}">${ap.text}</span></div>
+                        <div class="text-xs text-slate-600">${d.email} • ${d.phone} • ${d.vehicle_type} • ${d.city || '-'}</div>
+                      </div>
+                      <div class="flex gap-2">
+                        ${d.approval_status !== 'approved' ? `<button onclick="setDriverApproval('${d.id}', 'approved')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">قبول</button>` : ''}
+                        ${d.approval_status !== 'rejected' ? `<button onclick="setDriverApproval('${d.id}', 'rejected')" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">رفض</button>` : ''}
+                      </div>
                     </div>
-                    <div class="flex gap-2">
-                      ${d.approval_status !== 'approved' ? `<button onclick="setDriverApproval('${d.id}', 'approved')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">قبول</button>` : ''}
-                      ${d.approval_status !== 'rejected' ? `<button onclick="setDriverApproval('${d.id}', 'rejected')" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">رفض</button>` : ''}
-                    </div>
-                  </div>
-                `).join('')}
+                  `;
+                }).join('')}
               </div>
             `}
           </section>
@@ -779,41 +791,37 @@
       `;
     }
 
-    // ============== دوال المصادقة ==============
-    async function registerStore() {
-      const name = document.getElementById('reg-store-name').value.trim();
-      const category = document.getElementById('reg-store-cat').value;
-      const email = document.getElementById('reg-email').value.trim().toLowerCase();
-      const password = document.getElementById('reg-password').value;
-      const pin = document.getElementById('reg-pin').value.trim();
-
-      if (!name || !email || !password || !pin) {
-        return showToast('يرجى تعبئة جميع الحقول والرقم السري', 'bg-rose-600');
-      }
-      const { error } = await db.auth.signUp({ email, password });
-      if (error) return showToast('فشل إرسال كود التحقق: ' + error.message, 'bg-rose-600');
-
-      state.pendingSignup = { name, category, email, password, pin };
-      state.authMode = 'verify';
-      showToast('تم إرسال كود التحقق إلى بريدك الإلكتروني');
-      render();
-    }
-
-    async function resendSignupOtp() {
-      if (!state.pendingSignup?.email) return;
-      const { error } = await db.auth.resend({ type: 'signup', email: state.pendingSignup.email });
+    // ============== المصادقة ==============
+    async function resendOtp(email) {
+      if (!email) return;
+      const { error } = await db.auth.resend({ type: 'signup', email });
       if (error) return showToast('تعذر إعادة الإرسال: ' + error.message, 'bg-rose-600');
       showToast('تمت إعادة إرسال كود التحقق');
     }
 
-    async function verifySignupOtp() {
-      const token = document.getElementById('otp-code').value.trim();
-      if (!token || !state.pendingSignup) return showToast('أدخل كود التحقق', 'bg-rose-600');
+    async function registerStore() {
+      const name = document.getElementById('reg-store-name').value.trim();
+      const category = document.getElementById('reg-store-cat').value;
+      const email = document.getElementById('reg-store-email').value.trim().toLowerCase();
+      const password = document.getElementById('reg-store-password').value;
+      const pin = document.getElementById('reg-store-pin').value.trim();
+      if (!name || !email || !password || !pin) return showToast('يرجى تعبئة جميع الحقول', 'bg-rose-600');
 
-      let verifyRes = await db.auth.verifyOtp({ email: state.pendingSignup.email, token, type: 'signup' });
-      if (verifyRes.error) {
-        verifyRes = await db.auth.verifyOtp({ email: state.pendingSignup.email, token, type: 'email' });
-      }
+      const { error } = await db.auth.signUp({ email, password });
+      if (error) return showToast('فشل إرسال الكود: ' + error.message, 'bg-rose-600');
+
+      state.pendingStoreSignup = { name, category, email, pin };
+      state.storeAuthMode = 'verify';
+      showToast('تم إرسال كود التحقق إلى بريدك');
+      render();
+    }
+
+    async function verifyStoreOtp() {
+      const token = document.getElementById('store-otp').value.trim();
+      if (!token || !state.pendingStoreSignup) return showToast('أدخل كود التحقق', 'bg-rose-600');
+
+      let verifyRes = await db.auth.verifyOtp({ email: state.pendingStoreSignup.email, token, type: 'signup' });
+      if (verifyRes.error) verifyRes = await db.auth.verifyOtp({ email: state.pendingStoreSignup.email, token, type: 'email' });
       if (verifyRes.error) return showToast('كود التحقق غير صحيح: ' + verifyRes.error.message, 'bg-rose-600');
 
       const icons = { 'مطعم': '🍽️', 'متجر': '🏪', 'حلويات': '🍰', 'سوبرماركت': '🛒' };
@@ -821,23 +829,21 @@
       const slug = 'store-' + Math.floor(100000 + Math.random() * 900000);
 
       const { error: storeErr } = await db.from('stores').insert({
-        id,
-        slug,
-        name: state.pendingSignup.name,
-        category: state.pendingSignup.category,
-        image: icons[state.pendingSignup.category] || '🏪',
+        id, slug,
+        name: state.pendingStoreSignup.name,
+        category: state.pendingStoreSignup.category,
+        image: icons[state.pendingStoreSignup.category] || '🏪',
         owner_id: verifyRes.data?.user?.id || null,
-        owner_email: state.pendingSignup.email,
-        pin_code: state.pendingSignup.pin,
+        owner_email: state.pendingStoreSignup.email,
+        pin_code: state.pendingStoreSignup.pin,
         approval_status: 'pending',
         is_open: false
       });
+      if (storeErr) return showToast('تعذر حفظ الطلب: ' + storeErr.message, 'bg-rose-600');
 
-      if (storeErr) return showToast('تعذر حفظ طلب المتجر: ' + storeErr.message, 'bg-rose-600');
-
-      state.pendingSignup = null;
-      state.authMode = 'login';
-      showToast('تم إرسال طلب متجرك للإدارة للمراجعة!');
+      state.pendingStoreSignup = null;
+      state.storeAuthMode = 'login';
+      showToast('تم إرسال طلب متجرك للإدارة للمراجعة');
       await fetchAllData();
     }
 
@@ -848,24 +854,15 @@
       const vehicle_type = document.getElementById('drv-vehicle').value;
       const email = document.getElementById('drv-email').value.trim().toLowerCase();
       const password = document.getElementById('drv-password').value;
+      if (!full_name || !phone || !email || !password) return showToast('يرجى تعبئة جميع الحقول', 'bg-rose-600');
 
-      if (!full_name || !phone || !email || !password) {
-        return showToast('يرجى تعبئة الاسم والجوال والإيميل وكلمة المرور', 'bg-rose-600');
-      }
       const { error } = await db.auth.signUp({ email, password });
-      if (error) return showToast('فشل إرسال كود التحقق: ' + error.message, 'bg-rose-600');
+      if (error) return showToast('فشل إرسال الكود: ' + error.message, 'bg-rose-600');
 
       state.pendingDriverSignup = { full_name, phone, city, vehicle_type, email };
       state.driverAuthMode = 'verify';
-      showToast('تم إرسال كود التحقق إلى بريدك الإلكتروني');
+      showToast('تم إرسال كود التحقق إلى بريدك');
       render();
-    }
-
-    async function resendDriverOtp() {
-      if (!state.pendingDriverSignup?.email) return;
-      const { error } = await db.auth.resend({ type: 'signup', email: state.pendingDriverSignup.email });
-      if (error) return showToast('تعذر إعادة الإرسال: ' + error.message, 'bg-rose-600');
-      showToast('تمت إعادة إرسال كود التحقق');
     }
 
     async function verifyDriverOtp() {
@@ -873,9 +870,7 @@
       if (!token || !state.pendingDriverSignup) return showToast('أدخل كود التحقق', 'bg-rose-600');
 
       let verifyRes = await db.auth.verifyOtp({ email: state.pendingDriverSignup.email, token, type: 'signup' });
-      if (verifyRes.error) {
-        verifyRes = await db.auth.verifyOtp({ email: state.pendingDriverSignup.email, token, type: 'email' });
-      }
+      if (verifyRes.error) verifyRes = await db.auth.verifyOtp({ email: state.pendingDriverSignup.email, token, type: 'email' });
       if (verifyRes.error) return showToast('كود التحقق غير صحيح: ' + verifyRes.error.message, 'bg-rose-600');
 
       const { error: drvErr } = await db.from('drivers').insert({
@@ -888,7 +883,7 @@
         city: state.pendingDriverSignup.city,
         approval_status: 'pending'
       });
-      if (drvErr) return showToast('تعذر حفظ طلب المندوب: ' + drvErr.message, 'bg-rose-600');
+      if (drvErr) return showToast('تعذر حفظ الطلب: ' + drvErr.message, 'bg-rose-600');
 
       state.pendingDriverSignup = null;
       state.driverAuthMode = 'login';
@@ -896,26 +891,18 @@
       await fetchAllData();
     }
 
-    async function storeLogin() {
-      const email = document.getElementById('login-email').value.trim().toLowerCase();
-      const password = document.getElementById('login-password').value;
+    async function loginWithEmail(emailId, passId) {
+      const email = document.getElementById(emailId).value.trim().toLowerCase();
+      const password = document.getElementById(passId).value;
       const { error } = await db.auth.signInWithPassword({ email, password });
       if (error) return showToast('بيانات الدخول غير صحيحة', 'bg-rose-600');
-      await fetchAllData();
-    }
-
-    async function driverLogin() {
-      const email = document.getElementById('driver-email').value.trim().toLowerCase();
-      const password = document.getElementById('driver-password').value;
-      const { error } = await db.auth.signInWithPassword({ email, password });
-      if (error) return showToast('بيانات دخول المندوب غير صحيحة', 'bg-rose-600');
       await fetchAllData();
     }
 
     async function adminLogin() {
       const email = document.getElementById('admin-email').value.trim().toLowerCase();
       const password = document.getElementById('admin-password').value;
-      if (email !== ADMIN_EMAIL) return showToast('هذا الحساب غير مصرح له بدخول الإدارة', 'bg-rose-600');
+      if (email !== ADMIN_EMAIL.toLowerCase()) return showToast('غير مصرح', 'bg-rose-600');
       const { error } = await db.auth.signInWithPassword({ email, password });
       if (error) return showToast('بيانات دخول الإدارة غير صحيحة', 'bg-rose-600');
       await fetchAllData();
@@ -934,18 +921,18 @@
       render();
     }
 
-    // ============== دوال الإدارة والمتجر والطلبات ==============
+    // ============== عمليات الإدارة والمتجر والطلبات ==============
     async function setStoreApproval(storeId, status) {
       const { error } = await db.from('stores').update({ approval_status: status }).eq('id', storeId);
       if (error) return showToast('تعذر تحديث حالة المتجر', 'bg-rose-600');
-      showToast(status === 'approved' ? 'تم قبول المتجر!' : 'تم رفض المتجر');
+      showToast(status === 'approved' ? 'تم قبول المتجر' : 'تم رفض المتجر');
       await fetchAllData();
     }
 
     async function setDriverApproval(driverId, status) {
       const { error } = await db.from('drivers').update({ approval_status: status }).eq('id', driverId);
       if (error) return showToast('تعذر تحديث حالة المندوب', 'bg-rose-600');
-      showToast(status === 'approved' ? 'تم قبول عامل التوصيل' : 'تم رفض الطلب');
+      showToast(status === 'approved' ? 'تم قبول المندوب' : 'تم رفض المندوب');
       await fetchAllData();
     }
 
@@ -963,7 +950,7 @@
       });
       if (error) return showToast('تعذر إضافة المتجر: ' + error.message, 'bg-rose-600');
       state.adminSelectedStoreId = id;
-      showToast('تمت إضافة المتجر بنجاح');
+      showToast('تمت إضافة المتجر');
       await fetchAllData();
     }
 
