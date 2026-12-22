@@ -128,6 +128,7 @@
     let selectedStoreId = null;
     let ringTimer = null;
     let audioCtx = null;
+    let pendingAdminItemFile = null;
 
     const STATUS_LABELS = {
       pending: { text: 'بانتظار موافقة المتجر', cls: 'bg-amber-100 text-amber-900' },
@@ -252,6 +253,7 @@
         input.value = '';
         return showToast('يرجى اختيار ملف صورة فقط', 'bg-rose-800');
       }
+      pendingAdminItemFile = file;
       if (state.adminItemPreviewUrl?.startsWith('blob:')) {
         URL.revokeObjectURL(state.adminItemPreviewUrl);
       }
@@ -260,13 +262,12 @@
     }
 
     function clearAdminItemImage() {
+      pendingAdminItemFile = null;
       if (state.adminItemPreviewUrl?.startsWith('blob:')) {
         URL.revokeObjectURL(state.adminItemPreviewUrl);
       }
       state.adminItemPreviewUrl = '';
-      const fileEl = document.getElementById('adm-item-file');
       const urlEl = document.getElementById('adm-item-img');
-      if (fileEl) fileEl.value = '';
       if (urlEl) urlEl.value = '';
       render();
     }
@@ -1316,7 +1317,7 @@
       const store_id = document.getElementById('adm-item-store')?.value;
       const name = document.getElementById('adm-item-name')?.value.trim();
       const price = Number(document.getElementById('adm-item-price')?.value);
-      const file = document.getElementById('adm-item-file')?.files?.[0];
+      const file = pendingAdminItemFile || document.getElementById('adm-item-file')?.files?.[0] || null;
       let image_url = document.getElementById('adm-item-img')?.value.trim() || null;
 
       if (!store_id || !name || !Number.isFinite(price) || price < 0) return showToast('أكمل بيانات الصنف', 'bg-rose-800');
