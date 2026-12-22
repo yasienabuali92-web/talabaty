@@ -37,6 +37,7 @@
     const SUPABASE_URL = 'https://jkaqqhmxsefsmfhzuslx.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_SgXhnWz6P2iGd5FAzZCbgA_D59PXWLu';
     const ADMIN_EMAIL = 'yasienabuali92@gmail.com';
+    const TRACK_TTL_MS = 12 * 60 * 60 * 1000;
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -60,6 +61,7 @@
       orderSubmitting: false,
       adminBusy: false,
       ringMuted: false,
+      customerTab: 'tracking',
       adminTab: 'stores',
       orderSearch: '',
       orderStatusFilter: 'all',
@@ -110,6 +112,16 @@
           hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'
         });
       } catch (e) { return ''; }
+    }
+
+    function formatOrderCode(code) {
+      const raw = String(code ?? '').trim();
+      if (!raw) return 'WX-0000';
+      return raw.startsWith('WX-') ? raw : `WX-${raw}`;
+    }
+
+    function normalizeCodeKey(code) {
+      return String(code ?? '').replace(/^WX-/i, '').trim();
     }
 
     function normalizePhone(raw) {
@@ -205,7 +217,7 @@
       }
     };
 
-    // ============== أدوات الطلب والصور ==============
+    // ============== أدوات الطلب والصور وسجل الزبون ==============
     function orderPhone(o) {
       if (o.customer_phone) return o.customer_phone;
       const m = /جوال:\s*([+\d]+)/.exec(o.address || '');
@@ -216,17 +228,54 @@
       return String(o.address || '').split(' | جوال:')[0];
     }
 
-    function myOrderIds() {
-      try { return JSON.parse(localStorage.getItem('wx_my_orders') || '[]'); }
-      catch (e) { return []; }
+    function readJsonStorage(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback)); }
+      catch (e) { return fallback; }
+    }
+
+    function myOrderRecords() {
+      const list = readJsonStorage('wx_my_order_records', []);
+      return Array.isArray(list) ? list : [];
+    }
+
+    function hiddenTrackingCodes() {
+      const list = readJsonStorage('wx_hidden_tracking', []);
+      return Array.isArray(list) ? list : [];
     }
 
     function rememberOrder(code) {
-      try {
-        const l = myOrderIds();
-        l.push('c' + code);
-        localStorage.setItem('wx_my_orders', JSON.stringify(l.slice(-50)));
-      } catch (e) {}
+      const key = normalizeCodeKey(code);
+      const list = myOrderRecords().filter(r => normalizeCodeKey(r.code) !== key);
+      list.unshift({ code: formatOrderCode(key), createdAt: Date.now() });
+      localStorage.setItem('wx_my_order_records', JSON.stringify(list.slice(0, 100)));
+
+      const hidden = hiddenTrackingCodes().filter(c => normalizeCodeKey(c) !== key);
+      localStorage.setItem('wx_hidden_tracking', JSON.stringify(hidden));
+    }
+
+    function hideCustomerTrackingOrder(code) {
+      const key = normalizeCodeKey(code);
+      const hidden = hiddenTrackingCodes();
+      if (!hidden.some(c => normalizeCodeKey(c) === key)) {
+        hidden.push(key);
+        localStorage.setItem('wx_hidden_tracking', JSON.stringify(hidden));
+      }
+      showToast(`تم إخفاء الطلب ${formatOrderCode(key)} من المتابعة`);
+      render();
+    }
+
+    function clearCustomerHistory() {
+      if (!confirm('مسح سجل الطلبات المحفوظ على هذا الجهاز؟')) return;
+      localStorage.removeItem('wx_my_order_records');
+      localStorage.removeItem('wx_hidden_tracking');
+      showToast('تم مسح سجل الطلبات');
+      render();
+    }
+
+    function isOrderWithin12Hours(order, recordCreatedAt = null) {
+      const ts = order?.created_at ? new Date(order.created_at).getTime() : Number(recordCreatedAt || 0);
+      if (!ts || Number.isNaN(ts)) return true;
+      return (Date.now() - ts) < TRACK_TTL_MS;
     }
 
     function orderItemsHtml(o) {
@@ -376,7 +425,8 @@
 
       const subtotal = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
       const delivery = calcDelivery(subtotal, state.settings, phone);
-      const orderCode = Math.floor(1000 + Math.random() * 9000);
+      const numericCode = Math.floor(1000 + Math.random() * 9000);
+      const orderCode = `WX-${numericCode}`;
 
       const { error } = await db.from('orders').insert({
         order_code: orderCode,
@@ -403,7 +453,8 @@
       rememberOrder(orderCode);
       cart = [];
       state.checkoutData = null;
-      showToast(`تم إرسال طلبك #${orderCode} بنجاح`);
+      state.customerTab = 'tracking';
+      showToast(`تم إرسال طلبك ${orderCode} بنجاح`);
       await fetchAllData();
     }
 
@@ -579,7 +630,25 @@
       const storeItems = openStore ? state.items.filter(i => String(i.store_id) === String(openStore.id)) : [];
       const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
       const delivery = calcDelivery(subtotal, state.settings, state.checkoutData?.phone || '');
-      const myOrders = state.orders.filter(o => myOrderIds().includes('c' + o.order_code));
+
+      const records = myOrderRecords();
+      const hidden = hiddenTrackingCodes();
+
+      const customerOrders = records.map(rec => {
+        const key = normalizeCodeKey(rec.code);
+        const live = state.orders.find(o => normalizeCodeKey(o.order_code) === key);
+        return {
+          code: formatOrderCode(key),
+          createdAt: live?.created_at || rec.createdAt,
+          order: live || null
+        };
+      });
+
+      const activeTrackedOrders = customerOrders.filter(entry => {
+        const key = normalizeCodeKey(entry.code);
+        if (hidden.some(c => normalizeCodeKey(c) === key)) return false;
+        return isOrderWithin12Hours(entry.order, entry.createdAt);
+      });
 
       return `
         <header class="bg-white shadow-sm sticky top-0 z-30">
@@ -672,25 +741,74 @@
                 }).join('')}
               </div>
             `}
-            ${myOrders.length > 0 ? `
-              <h3 class="text-lg font-extrabold mb-3">متابعة طلباتك</h3>
-              <div class="space-y-3">
-                ${myOrders.map(o => {
-                  const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
-                  return `
-                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div class="font-bold">#${esc(o.order_code)} — ${esc(o.store_name)}</div>
-                        <div class="text-xs text-slate-500">${(o.items || []).map(i => `${esc(i.name)} (×${esc(i.qty)})`).join('، ')}</div>
-                      </div>
-                      <div class="flex items-center gap-3">
-                        <span class="font-extrabold text-emerald-600">${esc(o.customer_total)} ₪</span>
-                        <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
+
+            ${customerOrders.length > 0 ? `
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2">
+                  <button onclick="state.customerTab='tracking'; render();"
+                    class="px-4 py-2 rounded-xl text-sm font-extrabold ${state.customerTab==='tracking'?'bg-emerald-600 text-white':'bg-white text-slate-700 border'}">
+                    متابعة الطلبات (${activeTrackedOrders.length})
+                  </button>
+                  <button onclick="state.customerTab='history'; render();"
+                    class="px-4 py-2 rounded-xl text-sm font-extrabold ${state.customerTab==='history'?'bg-slate-900 text-white':'bg-white text-slate-700 border'}">
+                    سجل الطلبات (${customerOrders.length})
+                  </button>
+                </div>
+                ${state.customerTab === 'history' ? `
+                  <button onclick="clearCustomerHistory()" class="text-xs font-bold text-rose-600 hover:underline">مسح السجل</button>
+                ` : ''}
               </div>
+
+              ${state.customerTab === 'tracking' ? `
+                ${activeTrackedOrders.length === 0 ? `
+                  <div class="bg-white rounded-2xl p-6 text-center text-slate-400 text-sm shadow-sm">
+                    لا توجد طلبات قيد المتابعة حالياً (تُخفى الطلبات تلقائياً بعد 12 ساعة).
+                  </div>
+                ` : `
+                  <div class="space-y-3">
+                    ${activeTrackedOrders.map(entry => {
+                      const o = entry.order;
+                      const st = STATUS_LABELS[o?.status] || STATUS_LABELS.pending;
+                      return `
+                        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <div class="font-extrabold text-slate-900">${esc(entry.code)} — ${esc(o?.store_name || 'متجر')}</div>
+                            <div class="text-xs text-slate-500">${o ? (o.items || []).map(i => `${esc(i.name)} (×${esc(i.qty)})`).join('، ') : 'جاري التحديث...'}</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${fmtTime(entry.createdAt)}</div>
+                          </div>
+                          <div class="flex flex-wrap items-center gap-2">
+                            ${o ? `<span class="font-extrabold text-emerald-600">${esc(o.customer_total)} ₪</span>` : ''}
+                            <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                            <button onclick="hideCustomerTrackingOrder('${esc(entry.code)}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg text-xs font-bold">
+                              حذف من المتابعة
+                            </button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `}
+              ` : `
+                <div class="space-y-3">
+                  ${customerOrders.map(entry => {
+                    const o = entry.order;
+                    const st = STATUS_LABELS[o?.status] || STATUS_LABELS.pending;
+                    return `
+                      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div class="font-extrabold text-slate-900">${esc(entry.code)} — ${esc(o?.store_name || 'متجر')}</div>
+                          <div class="text-xs text-slate-500">${o ? (o.items || []).map(i => `${esc(i.name)} (×${esc(i.qty)})`).join('، ') : 'طلب سابق'}</div>
+                          <div class="text-[11px] text-slate-400 mt-0.5">${fmtTime(entry.createdAt)}</div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                          ${o ? `<span class="font-extrabold text-emerald-600">${esc(o.customer_total)} ₪</span>` : ''}
+                          <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
             ` : ''}
           `}
         </main>
@@ -861,7 +979,7 @@
                       <div class="border-2 ${o.status === 'pending' ? 'border-amber-300 bg-amber-50' : 'border-slate-100'} rounded-xl p-4">
                         <div class="flex justify-between items-start mb-3">
                           <div>
-                            <div class="font-extrabold text-lg">طلب #${esc(o.order_code)} ${o.status === 'pending' ? '<span class="text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full align-middle">جديد</span>' : ''}</div>
+                            <div class="font-extrabold text-lg">طلب ${esc(formatOrderCode(o.order_code))} ${o.status === 'pending' ? '<span class="text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full align-middle">جديد</span>' : ''}</div>
                             <div class="text-xs text-slate-500">${fmtTime(o.created_at)}</div>
                           </div>
                           <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
@@ -922,7 +1040,7 @@
                     const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
                     return `
                       <tr class="border-b">
-                        <td class="py-2.5 font-extrabold">#${esc(o.order_code)}</td>
+                        <td class="py-2.5 font-extrabold">${esc(formatOrderCode(o.order_code))}</td>
                         <td class="text-xs text-slate-500">${fmtTime(o.created_at)}</td>
                         <td>${esc(o.customer_name)}</td>
                         <td class="font-bold text-emerald-700">${esc(o.customer_total)} ₪</td>
@@ -1053,7 +1171,7 @@
             return `
               <div class="bg-white rounded-2xl p-5 shadow-sm ${['ready', 'picked_up'].includes(o.status) ? 'ring-2 ring-purple-400' : ''}">
                 <div class="flex justify-between items-center mb-3">
-                  <h3 class="font-extrabold text-lg">طلب #${esc(o.order_code)}</h3>
+                  <h3 class="font-extrabold text-lg">طلب ${esc(formatOrderCode(o.order_code))}</h3>
                   <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
                 </div>
                 <div class="text-sm text-slate-700 space-y-2 mb-4">
@@ -1143,14 +1261,14 @@
 
     async function deleteOrder(orderId, orderCode) {
       if (state.adminBusy) return;
-      if (!confirm(`حذف الطلبية #${orderCode} نهائياً من السجلات والواجهة؟`)) return;
+      if (!confirm(`حذف الطلبية ${formatOrderCode(orderCode)} نهائياً من السجلات والواجهة؟`)) return;
 
       state.adminBusy = true;
       const { error } = await db.from('orders').delete().eq('id', orderId);
       state.adminBusy = false;
       if (error) return showToast('تعذر حذف الطلبية: ' + error.message, 'bg-rose-600');
 
-      showToast(`تم حذف الطلبية #${orderCode}`);
+      showToast(`تم حذف الطلبية ${formatOrderCode(orderCode)}`);
       await fetchAllData();
     }
 
@@ -1236,7 +1354,6 @@
     async function saveSettings() {
       if (state.adminBusy) return;
       const payload = {
-        id: 1,
         base_fee: Number(document.getElementById('set-base-fee')?.value || 10),
         threshold: Number(document.getElementById('set-threshold')?.value || 80),
         discounted_fee: Number(document.getElementById('set-disc-fee')?.value || 0),
@@ -1245,7 +1362,7 @@
         loyalty_threshold: Math.max(1, Number(document.getElementById('set-loyalty-threshold')?.value || 10))
       };
       state.adminBusy = true;
-      const { error } = await db.from('settings').upsert(payload);
+      const { error } = await db.from('settings').update(payload).eq('id', 1);
       state.adminBusy = false;
       if (error) return showToast('تعذر حفظ الإعدادات: ' + error.message, 'bg-rose-600');
       showToast('تم حفظ إعدادات التوصيل والنقاط');
@@ -1433,24 +1550,22 @@
                   <tr><th class="py-2">الطلب</th><th>المتجر</th><th>الزبون</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr>
                 </thead>
                 <tbody>
-                  ${filteredOrders.map(o => {
-                    return `
-                      <tr class="border-b">
-                        <td class="py-2.5 font-bold">#${esc(o.order_code)}<div class="text-[11px] text-slate-400">${fmtTime(o.created_at)}</div></td>
-                        <td>${esc(o.store_name)}</td>
-                        <td>${esc(o.customer_name)} <div class="text-xs text-slate-400" dir="ltr">${esc(orderPhone(o))}</div></td>
-                        <td class="font-bold text-emerald-700">${esc(o.customer_total)} ₪</td>
-                        <td>
-                          <select onchange="updateOrderStatus(${o.id}, this.value)" class="border rounded-lg px-2 py-1 text-xs font-bold">
-                            ${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status===k?'selected':''}>${v.text}</option>`).join('')}
-                          </select>
-                        </td>
-                        <td class="py-2">
-                          <button onclick="deleteOrder(${o.id}, '${esc(o.order_code)}')" class="bg-rose-700 hover:bg-rose-800 text-white px-3 py-1 rounded-lg text-xs font-bold">حذف الطلبية</button>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('')}
+                  ${filteredOrders.map(o => `
+                    <tr class="border-b">
+                      <td class="py-2.5 font-bold">${esc(formatOrderCode(o.order_code))}<div class="text-[11px] text-slate-400">${fmtTime(o.created_at)}</div></td>
+                      <td>${esc(o.store_name)}</td>
+                      <td>${esc(o.customer_name)} <div class="text-xs text-slate-400" dir="ltr">${esc(orderPhone(o))}</div></td>
+                      <td class="font-bold text-emerald-700">${esc(o.customer_total)} ₪</td>
+                      <td>
+                        <select onchange="updateOrderStatus(${o.id}, this.value)" class="border rounded-lg px-2 py-1 text-xs font-bold">
+                          ${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status===k?'selected':''}>${v.text}</option>`).join('')}
+                        </select>
+                      </td>
+                      <td class="py-2">
+                        <button onclick="deleteOrder(${o.id}, '${esc(o.order_code)}')" class="bg-rose-700 hover:bg-rose-800 text-white px-3 py-1 rounded-lg text-xs font-bold">حذف الطلبية</button>
+                      </td>
+                    </tr>
+                  `).join('')}
                 </tbody>
               </table>
             </section>
