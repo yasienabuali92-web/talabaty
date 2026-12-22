@@ -37,7 +37,6 @@
     const SUPABASE_URL = 'https://jkaqqhmxsefsmfhzuslx.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_SgXhnWz6P2iGd5FAzZCbgA_D59PXWLu';
     const ADMIN_EMAIL = 'yasienabuali92@gmail.com';
-    const WHATSAPP_OTP_FUNCTION_NAME = 'customer-whatsapp-otp';
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -56,14 +55,9 @@
       drivers: [],
       session: null,
       storeAuthMode: 'login',
-      pendingStoreSignup: null,
       driverAuthMode: 'login',
-      pendingDriverSignup: null,
-      pendingItemImage: null,
-      checkoutStep: 'form',
       checkoutData: null,
-      otpSentLive: false,
-      otpBusy: false,
+      orderSubmitting: false,
       ringMuted: false,
       adminTab: 'stores',
       loading: true,
@@ -116,15 +110,13 @@
     function normalizePhone(raw) {
       let p = String(raw || '').replace(/[^\d+]/g, '');
       if (p.startsWith('00')) p = '+' + p.slice(2);
-      // إزالة الصفر الزائد بعد مفتاح الدولة مثل +972059... أو +970059...
       p = p.replace(/^\+(972|970)0+/, '+$1');
-      // تحويل الرقم المحلي 05XXXXXXXX أو 5XXXXXXXX إلى +972
       if (/^05\d{8}$/.test(p)) p = '+972' + p.slice(1);
       else if (/^5\d{8}$/.test(p)) p = '+972' + p;
       return p;
     }
 
-    function isSupportedWaPhone(phone) {
+    function isValidCustomerPhone(phone) {
       return /^\+(970|972)5\d{8}$/.test(phone);
     }
 
@@ -308,7 +300,7 @@
       return { fee, customerFee, customerTotal: subtotal + customerFee, freeByLoyalty };
     }
 
-    // ============== السلة وتحقق واتساب للزبون (send / verify) ==============
+    // ============== السلة وإرسال الطلب المباشر (بدون OTP) ==============
     function addToCart(storeId, itemId) {
       const item = state.items.find(i => String(i.id) === String(itemId));
       if (!item || !item.available) return;
@@ -334,154 +326,60 @@
     function checkoutHtml() {
       const IN = 'w-full border rounded-xl px-3 py-2 text-sm';
       const d = state.checkoutData || {};
-      if (state.checkoutStep === 'verify' && state.checkoutData) {
-        return `
-          <div class="mt-4 space-y-2">
-            <div class="${state.otpSentLive ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'} border text-xs rounded-xl p-3">
-              ${state.otpSentLive
-                ? `أرسلنا كود التحقق عبر واتساب إلى <strong dir="ltr">${esc(d.phone)}</strong>.`
-                : `لم يصل الكود بعد إلى <strong dir="ltr">${esc(d.phone)}</strong> — اضغط إعادة إرسال الكود أو راجع إعدادات واتساب.`}
-            </div>
-            <input id="cust-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="أدخل كود واتساب (6 أرقام)" class="${IN} text-center tracking-widest font-bold" />
-            <button ${state.otpBusy ? 'disabled' : ''} onclick="confirmOrder()" class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-3 rounded-xl font-extrabold">
-              ${state.otpBusy ? 'جاري التحقق...' : 'تأكيد وإرسال الطلب'}
-            </button>
-            <div class="flex gap-2">
-              <button ${state.otpBusy ? 'disabled' : ''} onclick="startCheckout(true)" class="flex-1 bg-slate-100 hover:bg-slate-200 py-2 rounded-xl text-xs font-bold">إعادة إرسال الكود</button>
-              <button onclick="state.checkoutStep='form'; render(); document.getElementById('cart-modal')?.classList.remove('hidden');" class="flex-1 bg-slate-100 hover:bg-slate-200 py-2 rounded-xl text-xs font-bold">تعديل البيانات</button>
-            </div>
-          </div>`;
-      }
       return `
         <div class="mt-4 space-y-2">
-          <p class="text-xs text-slate-500">التحقق عبر رقم واتساب فقط (+970 / +972) مع الاسم والعنوان.</p>
-          <input id="cust-name" type="text" value="${esc(d.name || '')}" placeholder="الاسم الكامل *" class="${IN}" />
-          <input id="cust-phone" type="tel" dir="ltr" value="${esc(d.phone || '')}" placeholder="+9725... أو +9705... *" class="${IN} text-right" />
-          <input id="cust-addr" type="text" value="${esc(d.addr || '')}" placeholder="عنوان التوصيل (المدينة، الحي، الشارع) *" class="${IN}" />
+          <p class="text-xs text-slate-500">أدخل الاسم ورقم الهاتف (+970 / +972 أو 05) والعنوان إجبارياً لإرسال الطلب.</p>
+          <input id="cust-name" type="text" value="${esc(d.name || '')}" placeholder="الاسم الكامل *" class="${IN}" required />
+          <input id="cust-phone" type="tel" dir="ltr" value="${esc(d.phone || '')}" placeholder="+9725... أو +9705... أو 05... *" class="${IN} text-right" required />
+          <input id="cust-addr" type="text" value="${esc(d.addr || '')}" placeholder="عنوان التوصيل (المدينة، الحي، الشارع) *" class="${IN}" required />
           <p class="text-xs text-emerald-700">كل ${Number(state.settings.loyalty_threshold) || 10} طلبات مكتملة تمنحك توصيلة مجانية.</p>
-          <button ${state.otpBusy ? 'disabled' : ''} onclick="startCheckout(false)" class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-3 rounded-xl font-extrabold">
-            ${state.otpBusy ? 'جاري الإرسال...' : 'إرسال كود التحقق على واتساب'}
+          <button ${state.orderSubmitting ? 'disabled' : ''} onclick="confirmOrderDirect()" class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-3 rounded-xl font-extrabold">
+            ${state.orderSubmitting ? 'جاري إرسال الطلب...' : 'تأكيد وإرسال الطلب'}
           </button>
         </div>`;
     }
 
-    async function invokeWhatsappOtp(payload) {
-      const url = `${SUPABASE_URL}/functions/v1/${WHATSAPP_OTP_FUNCTION_NAME}`;
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${SUPABASE_ANON_KEY}`
-          },
-          body: JSON.stringify(payload)
-        });
+    async function confirmOrderDirect() {
+      if (state.orderSubmitting) return;
 
-        const text = await res.text();
-        let data = {};
-        try { data = JSON.parse(text); } catch (e) {}
+      const name = document.getElementById('cust-name')?.value.trim();
+      const rawPhone = document.getElementById('cust-phone')?.value.trim();
+      const addr = document.getElementById('cust-addr')?.value.trim();
 
-        if (!res.ok || data?.error) {
-          return {
-            ok: false,
-            status: res.status,
-            error: data?.error || data?.message || text || `HTTP ${res.status}`,
-            data
-          };
-        }
-        return { ok: true, status: res.status, data };
-      } catch (e) {
-        return { ok: false, status: 0, error: e.message || 'Network error', data: {} };
-      }
-    }
-
-    async function startCheckout(isResend = false) {
-      if (state.otpBusy) return;
-      const name = isResend ? state.checkoutData?.name : document.getElementById('cust-name')?.value.trim();
-      const rawPhone = isResend ? state.checkoutData?.phone : document.getElementById('cust-phone')?.value.trim();
-      const addr = isResend ? state.checkoutData?.addr : document.getElementById('cust-addr')?.value.trim();
+      state.checkoutData = { name, phone: rawPhone, addr };
 
       if (!name || !rawPhone || !addr) {
-        return showToast('يرجى إدخال الاسم ورقم واتساب والعنوان', 'bg-rose-600');
+        return showToast('يرجى إدخال الاسم ورقم الهاتف والعنوان', 'bg-rose-600');
       }
-      if (!cart.length) return showToast('السلة فارغة', 'bg-rose-600');
+      if (!cart.length) {
+        return showToast('السلة فارغة', 'bg-rose-600');
+      }
 
       const phone = normalizePhone(rawPhone);
-      if (!isSupportedWaPhone(phone)) {
-        return showToast('أدخل رقم واتساب صحيحاً بمفتاح +970 أو +972', 'bg-rose-600');
-      }
-
-      state.checkoutData = { name, phone, addr };
-      state.otpBusy = true;
-      render();
-      document.getElementById('cart-modal')?.classList.remove('hidden');
-
-      const result = await invokeWhatsappOtp({
-        action: 'send',
-        phone
-      });
-
-      state.otpBusy = false;
-      if (result.ok && result.data?.success !== false) {
-        state.otpSentLive = true;
-        state.checkoutStep = 'verify';
-        showToast('تم إرسال كود التحقق عبر واتساب');
-      } else {
-        state.otpSentLive = false;
-        showToast(`تعذر إرسال واتساب: ${result.error}`, 'bg-rose-600');
-      }
-
-      render();
-      document.getElementById('cart-modal')?.classList.remove('hidden');
-    }
-
-    async function confirmOrder() {
-      if (state.otpBusy) return;
-      const entered = (document.getElementById('cust-otp')?.value || '').trim();
-      if (!/^\d{6}$/.test(entered)) {
-        return showToast('أدخل كود واتساب المكوّن من 6 أرقام', 'bg-rose-600');
-      }
-
-      const d = state.checkoutData;
-      if (!d?.phone) return showToast('بيانات الطلب غير مكتملة', 'bg-rose-600');
-
-      state.otpBusy = true;
-      render();
-      document.getElementById('cart-modal')?.classList.remove('hidden');
-
-      const verifyRes = await invokeWhatsappOtp({
-        action: 'verify',
-        phone: d.phone,
-        code: entered
-      });
-
-      state.otpBusy = false;
-
-      if (!verifyRes.ok || verifyRes.data?.verified !== true) {
-        showToast('كود واتساب غير صحيح أو منتهي الصلاحية', 'bg-rose-600');
-        render();
-        document.getElementById('cart-modal')?.classList.remove('hidden');
-        return;
+      if (!isValidCustomerPhone(phone)) {
+        return showToast('أدخل رقم هاتف صحيحاً بمفتاح +970 أو +972 (أو يبدأ بـ 05)', 'bg-rose-600');
       }
 
       const store = state.stores.find(s => String(s.id) === String(selectedStoreId));
       if (!store) {
-        render();
         return showToast('تعذر تحديد المتجر', 'bg-rose-600');
       }
 
+      state.orderSubmitting = true;
+      render();
+      document.getElementById('cart-modal')?.classList.remove('hidden');
+
       const subtotal = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
-      const delivery = calcDelivery(subtotal, state.settings, d.phone);
+      const delivery = calcDelivery(subtotal, state.settings, phone);
       const orderCode = Math.floor(1000 + Math.random() * 9000);
 
       const { error } = await db.from('orders').insert({
         order_code: orderCode,
         store_id: store.id,
         store_name: store.name,
-        customer_name: d.name,
-        customer_phone: d.phone,
-        address: `${d.addr} | جوال: ${d.phone}`,
+        customer_name: name,
+        customer_phone: phone,
+        address: `${addr} | جوال: ${phone}`,
         items: cart,
         subtotal,
         delivery_fee: delivery.fee,
@@ -490,16 +388,17 @@
         status: 'pending'
       });
 
+      state.orderSubmitting = false;
+
       if (error) {
         render();
+        document.getElementById('cart-modal')?.classList.remove('hidden');
         return showToast('تعذر إرسال الطلب: ' + error.message, 'bg-rose-600');
       }
 
       rememberOrder(orderCode);
       cart = [];
-      state.checkoutStep = 'form';
       state.checkoutData = null;
-      state.otpSentLive = false;
       showToast(`تم إرسال طلبك #${orderCode} بنجاح`);
       await fetchAllData();
     }
