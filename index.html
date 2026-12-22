@@ -86,6 +86,7 @@
     const SUPABASE_URL = 'https://jkaqqhmxsefsmfhzuslx.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_SgXhnWz6P2iGd5FAzZCbgA_D59PXWLu';
     const ADMIN_EMAIL = 'yasienabuali92@gmail.com';
+    const MENU_BUCKET = 'menu-images';
     const TRACK_TTL_MS = 12 * 60 * 60 * 1000;
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -109,6 +110,9 @@
       checkoutData: null,
       orderSubmitting: false,
       adminBusy: false,
+      adminItemPreviewUrl: '',
+      adminItemUploading: false,
+      editingItemId: null,
       ringMuted: false,
       customerTab: 'tracking',
       customerSearch: '',
@@ -212,6 +216,71 @@
 
     function isStoreSoon(store) {
       return store.profile_complete === false || !String(store.name || '').trim() || !String(store.category || '').trim();
+    }
+
+    // ============== ضغط ورفع الصور ==============
+    function compressImageFile(file, maxWidth = 900, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / (img.width || maxWidth));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(
+              blob => blob ? resolve(blob) : reject(new Error('تعذر ضغط الصورة')),
+              'image/jpeg',
+              quality
+            );
+          };
+          img.onerror = () => reject(new Error('ملف الصورة غير صالح'));
+          img.src = reader.result;
+        };
+        reader.onerror = () => reject(new Error('تعذر قراءة الملف'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function handleAdminItemFileChange(input) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        input.value = '';
+        return showToast('يرجى اختيار ملف صورة فقط', 'bg-rose-800');
+      }
+      if (state.adminItemPreviewUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(state.adminItemPreviewUrl);
+      }
+      state.adminItemPreviewUrl = URL.createObjectURL(file);
+      render();
+    }
+
+    function clearAdminItemImage() {
+      if (state.adminItemPreviewUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(state.adminItemPreviewUrl);
+      }
+      state.adminItemPreviewUrl = '';
+      const fileEl = document.getElementById('adm-item-file');
+      const urlEl = document.getElementById('adm-item-img');
+      if (fileEl) fileEl.value = '';
+      if (urlEl) urlEl.value = '';
+      render();
+    }
+
+    async function uploadMenuImageFile(file) {
+      const compressed = await compressImageFile(file);
+      const path = `items/${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}.jpg`;
+      const { error } = await db.storage.from(MENU_BUCKET).upload(path, compressed, {
+        contentType: 'image/jpeg',
+        upsert: false
+      });
+      if (error) throw error;
+      const { data } = db.storage.from(MENU_BUCKET).getPublicUrl(path);
+      return data.publicUrl;
     }
 
     // ============== الرنين المتكرر ==============
@@ -692,7 +761,7 @@
       await fetchAllData();
     }
 
-    // ============== 1. الزبون (تصميم مستوحى من الصورة) ==============
+    // ============== 1. الزبون ==============
     function renderCustomer() {
       const q = (state.customerSearch || '').trim().toLowerCase();
       const approvedStores = state.stores.filter(s => (s.approval_status || 'approved') === 'approved');
@@ -791,7 +860,6 @@
               `}
             </div>
           ` : `
-            <!-- بانر علوي داكن مستوحى من الصورة -->
             <section class="hero-mask rounded-3xl px-7 py-12 md:py-16 text-[#F5E8E0] shadow-xl relative overflow-hidden">
               <div class="max-w-xl space-y-3">
                 <p class="text-xs tracking-widest uppercase text-[#D7C4B8] font-bold">TALABATI EXPRESS DELIVERY</p>
@@ -808,13 +876,11 @@
               </div>
             </section>
 
-            <!-- قسم المتاجر (بنمط TOP CATEGORIES) -->
             <section id="stores-section" class="space-y-5">
               <div class="text-center space-y-1">
                 <h2 class="text-2xl font-extrabold tracking-wide text-[#221D1B]">أبرز المتاجر</h2>
                 <p class="text-xs text-[#6B5C55]">اختر متجرك المفضل وابدأ طلبك مباشرة</p>
               </div>
-
               ${filteredStores.length === 0 ? `
                 <div class="bg-[#F5E8E0] rounded-3xl p-10 text-center text-[#6B5C55]">لا توجد متاجر مطابقة حالياً.</div>
               ` : `
@@ -844,7 +910,6 @@
               `}
             </section>
 
-            <!-- قسم الأكثر طلباً (بنمط TOP MILK SHAKES) -->
             ${featuredItems.length > 0 ? `
               <section id="featured-section" class="space-y-5">
                 <div class="text-center space-y-1">
@@ -872,7 +937,6 @@
               </section>
             ` : ''}
 
-            <!-- متابعة الطلبات وسجل الزبون -->
             <section id="orders-section" class="space-y-4">
               ${customerOrders.length > 0 ? `
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1248,31 +1312,66 @@
     }
 
     async function saveAdminMenuItem() {
-      if (state.adminBusy) return;
+      if (state.adminBusy || state.adminItemUploading) return;
       const store_id = document.getElementById('adm-item-store')?.value;
       const name = document.getElementById('adm-item-name')?.value.trim();
       const price = Number(document.getElementById('adm-item-price')?.value);
-      const image_url = document.getElementById('adm-item-img')?.value.trim() || null;
+      const file = document.getElementById('adm-item-file')?.files?.[0];
+      let image_url = document.getElementById('adm-item-img')?.value.trim() || null;
+
       if (!store_id || !name || !Number.isFinite(price) || price < 0) return showToast('أكمل بيانات الصنف', 'bg-rose-800');
+
       state.adminBusy = true;
-      const { error } = await db.from('menu_items').insert({ store_id, name, price, image_url, available: true });
-      state.adminBusy = false;
-      if (error) return showToast('تعذر إضافة الصنف: ' + error.message, 'bg-rose-800');
-      showToast('تمت إضافة الصنف');
-      await fetchAllData();
+      state.adminItemUploading = Boolean(file);
+      render();
+
+      try {
+        if (file) {
+          image_url = await uploadMenuImageFile(file);
+        }
+        const { error } = await db.from('menu_items').insert({ store_id, name, price, image_url, available: true });
+        if (error) throw error;
+        clearAdminItemImage();
+        showToast('تمت إضافة الصنف');
+        await fetchAllData();
+      } catch (e) {
+        showToast('تعذر إضافة الصنف: ' + (e.message || e), 'bg-rose-800');
+      } finally {
+        state.adminBusy = false;
+        state.adminItemUploading = false;
+        render();
+      }
     }
 
     async function updateAdminMenuItem(itemId) {
       if (state.adminBusy) return;
       const name = document.getElementById(`item-name-${itemId}`)?.value.trim();
       const price = Number(document.getElementById(`item-price-${itemId}`)?.value);
+      const file = document.getElementById(`item-file-${itemId}`)?.files?.[0];
+      const existing = state.items.find(i => String(i.id) === String(itemId));
+      let image_url = existing?.image_url || null;
+
       if (!name || !Number.isFinite(price) || price < 0) return showToast('أدخل اسماً وسعراً صحيحاً', 'bg-rose-800');
+
       state.adminBusy = true;
-      const { error } = await db.from('menu_items').update({ name, price }).eq('id', itemId);
-      state.adminBusy = false;
-      if (error) return showToast('تعذر التعديل: ' + error.message, 'bg-rose-800');
-      showToast('تم التحديث');
-      await fetchAllData();
+      state.editingItemId = itemId;
+      render();
+
+      try {
+        if (file) {
+          image_url = await uploadMenuImageFile(file);
+        }
+        const { error } = await db.from('menu_items').update({ name, price, image_url }).eq('id', itemId);
+        if (error) throw error;
+        showToast('تم التحديث');
+        await fetchAllData();
+      } catch (e) {
+        showToast('تعذر التعديل: ' + (e.message || e), 'bg-rose-800');
+      } finally {
+        state.adminBusy = false;
+        state.editingItemId = null;
+        render();
+      }
     }
 
     async function deleteAdminMenuItem(itemId, itemName) {
@@ -1393,9 +1492,23 @@
                 <select id="adm-item-store" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm"><option value="">اختر المتجر</option>${state.stores.map(s => `<option value="${s.id}">${esc(s.name || 'متجر')}</option>`).join('')}</select>
                 <input id="adm-item-name" type="text" placeholder="اسم الصنف" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
                 <input id="adm-item-price" type="number" min="0" step="0.5" placeholder="السعر (₪)" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
-                <input id="adm-item-img" type="url" placeholder="رابط صورة (اختياري)" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-item-img" type="url" oninput="state.adminItemPreviewUrl=this.value.trim(); render();" placeholder="رابط صورة (اختياري)" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
               </div>
-              <button onclick="saveAdminMenuItem()" class="bg-[#221D1B] text-[#F5E8E0] px-5 py-2 rounded-xl font-extrabold text-sm">إضافة الصنف</button>
+              <div class="flex flex-wrap items-center gap-4">
+                <label class="cursor-pointer bg-[#EAD6CA] hover:bg-[#DFC9BC] text-[#221D1B] px-4 py-2 rounded-xl text-xs font-extrabold">
+                  📷 اختيار صورة من الجهاز
+                  <input id="adm-item-file" type="file" accept="image/*" onchange="handleAdminItemFileChange(this)" class="hidden" />
+                </label>
+                ${state.adminItemPreviewUrl ? `
+                  <div class="flex items-center gap-2 bg-[#FAF3EE] border border-[#D4BEB2] px-3 py-1.5 rounded-xl">
+                    <img src="${esc(state.adminItemPreviewUrl)}" alt="معاينة" class="w-12 h-12 object-cover rounded-lg" />
+                    <button type="button" onclick="clearAdminItemImage()" class="text-xs font-bold text-rose-900 hover:underline">إزالة</button>
+                  </div>
+                ` : ''}
+                <button ${state.adminItemUploading ? 'disabled' : ''} onclick="saveAdminMenuItem()" class="bg-[#221D1B] disabled:opacity-60 text-[#F5E8E0] px-5 py-2 rounded-xl font-extrabold text-sm">
+                  ${state.adminItemUploading ? 'جاري رفع الصورة...' : 'إضافة الصنف'}
+                </button>
+              </div>
             </section>
             <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 space-y-3 overflow-x-auto">
               <div class="flex justify-between items-center gap-2">
@@ -1403,11 +1516,31 @@
                 <select onchange="state.adminMenuStoreId=this.value; render();" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm"><option value="">كل المتاجر</option>${state.stores.map(s => `<option value="${s.id}" ${String(state.adminMenuStoreId)===String(s.id)?'selected':''}>${esc(s.name || 'متجر')}</option>`).join('')}</select>
               </div>
               <table class="w-full text-sm text-right">
-                <thead class="border-b border-[#D4BEB2] text-[#6B5C55]"><tr><th class="py-2">المتجر</th><th>الاسم</th><th>السعر</th><th>التوفر</th><th>إجراءات</th></tr></thead>
+                <thead class="border-b border-[#D4BEB2] text-[#6B5C55]"><tr><th class="py-2">الصورة</th><th>المتجر</th><th>الاسم</th><th>السعر</th><th>التوفر</th><th>إجراءات</th></tr></thead>
                 <tbody>
                   ${filteredItems.map(item => {
                     const stName = state.stores.find(s => String(s.id) === String(item.store_id))?.name || '-';
-                    return `<tr class="border-b border-[#EBDAD0]"><td class="py-2 text-xs font-bold">${esc(stName)}</td><td><input id="item-name-${item.id}" type="text" value="${esc(item.name)}" class="border rounded-lg px-2 py-1 text-sm w-40 bg-[#FAF3EE]" /></td><td><input id="item-price-${item.id}" type="number" min="0" step="0.5" value="${esc(item.price)}" class="border rounded-lg px-2 py-1 text-sm w-20 bg-[#FAF3EE]" /></td><td><button onclick="toggleItemAvail('${item.id}', ${!item.available})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-900 text-white' : 'bg-rose-900 text-white'}">${item.available ? 'متوفر' : 'نفذ'}</button></td><td class="flex gap-1 py-2"><button onclick="updateAdminMenuItem('${item.id}')" class="bg-[#221D1B] text-[#F5E8E0] px-2.5 py-1 rounded-lg text-xs font-bold">حفظ</button><button onclick="deleteAdminMenuItem('${item.id}', '${esc(item.name)}')" class="bg-rose-900 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button></td></tr>`;
+                    const uploadingThis = String(state.editingItemId) === String(item.id);
+                    return `
+                      <tr class="border-b border-[#EBDAD0]">
+                        <td class="py-2">
+                          <div class="flex items-center gap-2">
+                            ${itemThumb(item, 'w-11 h-11')}
+                            <label class="cursor-pointer bg-[#EAD6CA] px-2 py-1 rounded-lg text-[11px] font-bold">
+                              رفع
+                              <input id="item-file-${item.id}" type="file" accept="image/*" class="hidden" />
+                            </label>
+                          </div>
+                        </td>
+                        <td class="py-2 text-xs font-bold">${esc(stName)}</td>
+                        <td><input id="item-name-${item.id}" type="text" value="${esc(item.name)}" class="border rounded-lg px-2 py-1 text-sm w-40 bg-[#FAF3EE]" /></td>
+                        <td><input id="item-price-${item.id}" type="number" min="0" step="0.5" value="${esc(item.price)}" class="border rounded-lg px-2 py-1 text-sm w-20 bg-[#FAF3EE]" /></td>
+                        <td><button onclick="toggleItemAvail('${item.id}', ${!item.available})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-900 text-white' : 'bg-rose-900 text-white'}">${item.available ? 'متوفر' : 'نفذ'}</button></td>
+                        <td class="flex gap-1 py-2">
+                          <button ${uploadingThis ? 'disabled' : ''} onclick="updateAdminMenuItem('${item.id}')" class="bg-[#221D1B] text-[#F5E8E0] px-2.5 py-1 rounded-lg text-xs font-bold">${uploadingThis ? '...' : 'حفظ'}</button>
+                          <button onclick="deleteAdminMenuItem('${item.id}', '${esc(item.name)}')" class="bg-rose-900 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button>
+                        </td>
+                      </tr>`;
                   }).join('')}
                 </tbody>
               </table>
