@@ -9,9 +9,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Cairo', sans-serif; }
-    .toast-enter { animation: slideIn 0.25s ease-out forwards; }
+    .toast-enter { animation: slideIn 0.22s ease-out forwards; }
     @keyframes slideIn {
-      from { transform: translateY(-16px); opacity: 0; }
+      from { transform: translateY(-14px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
     }
   </style>
@@ -58,8 +58,12 @@
       driverAuthMode: 'login',
       checkoutData: null,
       orderSubmitting: false,
+      adminBusy: false,
       ringMuted: false,
       adminTab: 'stores',
+      orderSearch: '',
+      orderStatusFilter: 'all',
+      adminMenuStoreId: '',
       loading: true,
       errorMsg: ''
     };
@@ -129,7 +133,7 @@
       return store.profile_complete === false || !String(store.name || '').trim() || !String(store.category || '').trim();
     }
 
-    // ============== نغمة الرنين المتكررة حتى الاستقبال ==============
+    // ============== الرنين المتكرر ==============
     function playRingTone() {
       if (state.ringMuted) return;
       try {
@@ -756,7 +760,7 @@
                 <input id="reg-store-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
                 <button onclick="registerStore()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">إنشاء الحساب وتقديم الطلب</button>
               ` : `
-                <h2 class="text-lg font-extrabold">تسجيل دخول المتجر (مباشر بدون رمز PIN)</h2>
+                <h2 class="text-lg font-extrabold">تسجيل دخول المتجر</h2>
                 <input id="store-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
                 <input id="store-login-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
                 <button onclick="loginWithEmail('store-login-email', 'store-login-password')" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول المتجر</button>
@@ -1067,8 +1071,9 @@
       `;
     }
 
-    // ============== 4. لوحة الإدارة ==============
+    // ============== 4. لوحة الإدارة الكاملة ==============
     async function saveAdminStore() {
+      if (state.adminBusy) return;
       const name = document.getElementById('adm-store-name')?.value.trim() || '';
       const category = document.getElementById('adm-store-cat')?.value.trim() || '';
       const image = document.getElementById('adm-store-img')?.value.trim() || '🏪';
@@ -1076,10 +1081,15 @@
       const profile_complete = Boolean(document.getElementById('adm-store-complete')?.checked);
       const is_open = Boolean(document.getElementById('adm-store-open')?.checked);
 
+      if (profile_complete && (!name || !category)) {
+        return showToast('أدخل اسم المتجر والتصنيف أو اتركه غير مكتمل لـ SOON', 'bg-rose-600');
+      }
+
       const slug = (name || 'soon-store')
         .toLowerCase()
         .replace(/[^a-z0-9\u0600-\u06ff]+/g, '-') + '-' + Math.floor(100 + Math.random() * 900);
 
+      state.adminBusy = true;
       const { error } = await db.from('stores').insert({
         name,
         slug,
@@ -1090,6 +1100,7 @@
         is_open: profile_complete ? is_open : false,
         approval_status: 'approved'
       });
+      state.adminBusy = false;
 
       if (error) return showToast('تعذر حفظ المتجر: ' + error.message, 'bg-rose-600');
       showToast(profile_complete ? 'تمت إضافة المتجر' : 'تمت إضافة المتجر بحالة SOON');
@@ -1097,23 +1108,133 @@
     }
 
     async function toggleStoreSoon(storeId, currentSoon) {
+      if (state.adminBusy) return;
+      state.adminBusy = true;
       const nextComplete = currentSoon;
       const { error } = await db.from('stores').update({
         profile_complete: nextComplete,
         is_open: nextComplete ? true : false
       }).eq('id', storeId);
+      state.adminBusy = false;
       if (error) return showToast(error.message, 'bg-rose-600');
       await fetchAllData();
     }
 
+    async function deleteStore(storeId, storeName) {
+      if (state.adminBusy) return;
+      if (!confirm(`حذف المتجر "${storeName || 'غير مكتمل'}" نهائياً مع جميع أصنافه؟ لا يمكن التراجع.`)) return;
+
+      state.adminBusy = true;
+      const { error: itemsErr } = await db.from('menu_items').delete().eq('store_id', storeId);
+      if (itemsErr) {
+        state.adminBusy = false;
+        return showToast('تعذر حذف أصناف المتجر: ' + itemsErr.message, 'bg-rose-600');
+      }
+
+      const { error } = await db.from('stores').delete().eq('id', storeId);
+      state.adminBusy = false;
+      if (error) return showToast('تعذر حذف المتجر: ' + error.message, 'bg-rose-600');
+
+      if (String(selectedStoreId) === String(storeId)) selectedStoreId = null;
+      if (String(state.adminMenuStoreId) === String(storeId)) state.adminMenuStoreId = '';
+      showToast('تم حذف المتجر نهائياً');
+      await fetchAllData();
+    }
+
+    async function deleteOrder(orderId, orderCode) {
+      if (state.adminBusy) return;
+      if (!confirm(`حذف الطلبية #${orderCode} نهائياً من السجلات والواجهة؟`)) return;
+
+      state.adminBusy = true;
+      const { error } = await db.from('orders').delete().eq('id', orderId);
+      state.adminBusy = false;
+      if (error) return showToast('تعذر حذف الطلبية: ' + error.message, 'bg-rose-600');
+
+      showToast(`تم حذف الطلبية #${orderCode}`);
+      await fetchAllData();
+    }
+
+    async function deleteDriver(driverId, driverName) {
+      if (state.adminBusy) return;
+      if (!confirm(`حذف عامل التوصيل "${driverName}" نهائياً؟`)) return;
+
+      state.adminBusy = true;
+      const { error } = await db.from('drivers').delete().eq('id', driverId);
+      state.adminBusy = false;
+      if (error) return showToast('تعذر حذف السائق: ' + error.message, 'bg-rose-600');
+
+      showToast('تم حذف عامل التوصيل');
+      await fetchAllData();
+    }
+
+    async function saveAdminMenuItem() {
+      if (state.adminBusy) return;
+      const store_id = document.getElementById('adm-item-store')?.value;
+      const name = document.getElementById('adm-item-name')?.value.trim();
+      const price = Number(document.getElementById('adm-item-price')?.value);
+      const image_url = document.getElementById('adm-item-img')?.value.trim() || null;
+
+      if (!store_id || !name || !Number.isFinite(price) || price < 0) {
+        return showToast('اختر المتجر وأدخل اسم الصنف وسعراً صحيحاً', 'bg-rose-600');
+      }
+
+      state.adminBusy = true;
+      const { error } = await db.from('menu_items').insert({
+        store_id,
+        name,
+        price,
+        image_url,
+        available: true
+      });
+      state.adminBusy = false;
+      if (error) return showToast('تعذر إضافة الصنف: ' + error.message, 'bg-rose-600');
+
+      showToast('تمت إضافة الصنف');
+      await fetchAllData();
+    }
+
+    async function updateAdminMenuItem(itemId) {
+      if (state.adminBusy) return;
+      const name = document.getElementById(`item-name-${itemId}`)?.value.trim();
+      const price = Number(document.getElementById(`item-price-${itemId}`)?.value);
+      if (!name || !Number.isFinite(price) || price < 0) {
+        return showToast('أدخل اسماً وسعراً صحيحاً', 'bg-rose-600');
+      }
+
+      state.adminBusy = true;
+      const { error } = await db.from('menu_items').update({ name, price }).eq('id', itemId);
+      state.adminBusy = false;
+      if (error) return showToast('تعذر التعديل: ' + error.message, 'bg-rose-600');
+
+      showToast('تم تحديث الصنف');
+      await fetchAllData();
+    }
+
+    async function deleteAdminMenuItem(itemId, itemName) {
+      if (state.adminBusy) return;
+      if (!confirm(`حذف الصنف "${itemName}" نهائياً؟`)) return;
+
+      state.adminBusy = true;
+      const { error } = await db.from('menu_items').delete().eq('id', itemId);
+      state.adminBusy = false;
+      if (error) return showToast('تعذر الحذف: ' + error.message, 'bg-rose-600');
+
+      showToast('تم حذف الصنف');
+      await fetchAllData();
+    }
+
     async function setApproval(table, id, status) {
+      if (state.adminBusy) return;
+      state.adminBusy = true;
       const { error } = await db.from(table).update({ approval_status: status }).eq('id', id);
+      state.adminBusy = false;
       if (error) return showToast(error.message, 'bg-rose-600');
       showToast('تم تحديث الحالة');
       await fetchAllData();
     }
 
     async function saveSettings() {
+      if (state.adminBusy) return;
       const payload = {
         id: 1,
         base_fee: Number(document.getElementById('set-base-fee')?.value || 10),
@@ -1123,7 +1244,9 @@
         loyalty_enabled: Boolean(document.getElementById('set-loyalty-enabled')?.checked),
         loyalty_threshold: Math.max(1, Number(document.getElementById('set-loyalty-threshold')?.value || 10))
       };
+      state.adminBusy = true;
       const { error } = await db.from('settings').upsert(payload);
+      state.adminBusy = false;
       if (error) return showToast('تعذر حفظ الإعدادات: ' + error.message, 'bg-rose-600');
       showToast('تم حفظ إعدادات التوصيل والنقاط');
       await fetchAllData();
@@ -1152,16 +1275,31 @@
 
       const tabs = [
         { id: 'stores', label: `المتاجر (${state.stores.length})` },
+        { id: 'menu', label: `الأصناف (${state.items.length})` },
         { id: 'orders', label: `الطلبات (${state.orders.length})` },
         { id: 'drivers', label: `عمال التوصيل (${state.drivers.length})` },
         { id: 'settings', label: 'التوصيل والنقاط' }
       ];
 
+      const q = (state.orderSearch || '').trim().toLowerCase();
+      const filteredOrders = state.orders.filter(o => {
+        if (state.orderStatusFilter !== 'all' && o.status !== state.orderStatusFilter) return false;
+        if (!q) return true;
+        return String(o.order_code || '').toLowerCase().includes(q)
+          || String(o.customer_name || '').toLowerCase().includes(q)
+          || String(o.store_name || '').toLowerCase().includes(q)
+          || String(orderPhone(o) || '').toLowerCase().includes(q);
+      });
+
+      const filteredItems = state.adminMenuStoreId
+        ? state.items.filter(i => String(i.store_id) === String(state.adminMenuStoreId))
+        : state.items;
+
       return `
         <header class="bg-slate-900 text-white">
           <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 class="text-xl font-extrabold">🛡️ لوحة الإدارة — وصلها إكسبرس</h1>
+              <h1 class="text-xl font-extrabold">🛡️ لوحة الإدارة الكاملة — وصلها إكسبرس</h1>
               <p class="text-xs text-slate-300">${esc(ADMIN_EMAIL)}</p>
             </div>
             <button onclick="logout()" class="bg-white/15 hover:bg-white/25 px-3 py-2 rounded-xl text-xs font-bold">خروج</button>
@@ -1215,7 +1353,60 @@
                         <td class="py-2 flex flex-wrap gap-1">
                           <button onclick="toggleStoreSoon('${s.id}', ${soon})" class="bg-slate-100 px-2.5 py-1 rounded-lg text-xs font-bold">${soon ? 'تفعيل كمكتمل' : 'تحويل لـ SOON'}</button>
                           <button onclick="setApproval('stores', '${s.id}', 'approved')" class="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">قبول</button>
-                          <button onclick="setApproval('stores', '${s.id}', 'rejected')" class="bg-rose-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">رفض</button>
+                          <button onclick="setApproval('stores', '${s.id}', 'rejected')" class="bg-amber-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">رفض</button>
+                          <button onclick="deleteStore('${s.id}', '${esc(s.name || '')}')" class="bg-rose-700 hover:bg-rose-800 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف المتجر</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </section>
+          ` : ''}
+
+          ${state.adminTab === 'menu' ? `
+            <section class="bg-white rounded-2xl p-5 shadow-sm space-y-3">
+              <h2 class="text-lg font-extrabold">إضافة صنف جديد</h2>
+              <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <select id="adm-item-store" class="border rounded-xl px-3 py-2 text-sm">
+                  <option value="">اختر المتجر</option>
+                  ${state.stores.map(s => `<option value="${s.id}">${esc(s.name || 'متجر')}</option>`).join('')}
+                </select>
+                <input id="adm-item-name" type="text" placeholder="اسم الصنف" class="border rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-item-price" type="number" min="0" step="0.5" placeholder="السعر (₪)" class="border rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-item-img" type="url" placeholder="رابط صورة (اختياري)" class="border rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <button onclick="saveAdminMenuItem()" class="bg-emerald-600 text-white px-5 py-2 rounded-xl font-extrabold text-sm">إضافة الصنف</button>
+            </section>
+
+            <section class="bg-white rounded-2xl p-5 shadow-sm space-y-3 overflow-x-auto">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg font-extrabold">قائمة الأصناف (${filteredItems.length})</h2>
+                <select onchange="state.adminMenuStoreId=this.value; render();" class="border rounded-xl px-3 py-2 text-sm">
+                  <option value="">كل المتاجر</option>
+                  ${state.stores.map(s => `<option value="${s.id}" ${String(state.adminMenuStoreId)===String(s.id)?'selected':''}>${esc(s.name || 'متجر')}</option>`).join('')}
+                </select>
+              </div>
+              <table class="w-full text-sm text-right">
+                <thead class="border-b text-slate-500">
+                  <tr><th class="py-2">المتجر</th><th>الاسم</th><th>السعر (₪)</th><th>التوفر</th><th>إجراءات</th></tr>
+                </thead>
+                <tbody>
+                  ${filteredItems.map(item => {
+                    const stName = state.stores.find(s => String(s.id) === String(item.store_id))?.name || '-';
+                    return `
+                      <tr class="border-b">
+                        <td class="py-2 text-xs font-bold text-slate-500">${esc(stName)}</td>
+                        <td class="py-2"><input id="item-name-${item.id}" type="text" value="${esc(item.name)}" class="border rounded-lg px-2 py-1 text-sm w-44" /></td>
+                        <td class="py-2"><input id="item-price-${item.id}" type="number" min="0" step="0.5" value="${esc(item.price)}" class="border rounded-lg px-2 py-1 text-sm w-24" /></td>
+                        <td class="py-2">
+                          <button onclick="toggleItemAvail('${item.id}', ${!item.available})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                            ${item.available ? 'متوفر' : 'نفذ'}
+                          </button>
+                        </td>
+                        <td class="py-2 flex gap-1">
+                          <button onclick="updateAdminMenuItem('${item.id}')" class="bg-blue-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حفظ</button>
+                          <button onclick="deleteAdminMenuItem('${item.id}', '${esc(item.name)}')" class="bg-rose-700 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button>
                         </td>
                       </tr>
                     `;
@@ -1226,22 +1417,37 @@
           ` : ''}
 
           ${state.adminTab === 'orders' ? `
-            <section class="bg-white rounded-2xl p-5 shadow-sm overflow-x-auto">
-              <h2 class="text-lg font-extrabold mb-3">جميع الطلبات</h2>
+            <section class="bg-white rounded-2xl p-5 shadow-sm space-y-4 overflow-x-auto">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg font-extrabold">جميع الطلبات والسجلات (${filteredOrders.length})</h2>
+                <div class="flex flex-wrap gap-2">
+                  <input type="text" value="${esc(state.orderSearch)}" oninput="state.orderSearch=this.value; render();" placeholder="بحث برقم الطلب / الاسم / الجوال / المتجر" class="border rounded-xl px-3 py-2 text-sm w-64" />
+                  <select onchange="state.orderStatusFilter=this.value; render();" class="border rounded-xl px-3 py-2 text-sm">
+                    <option value="all" ${state.orderStatusFilter==='all'?'selected':''}>كل الحالات</option>
+                    ${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${state.orderStatusFilter===k?'selected':''}>${v.text}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
               <table class="w-full text-sm text-right">
                 <thead class="border-b text-slate-500">
-                  <tr><th class="py-2">الطلب</th><th>المتجر</th><th>الزبون</th><th>الإجمالي</th><th>الحالة</th></tr>
+                  <tr><th class="py-2">الطلب</th><th>المتجر</th><th>الزبون</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr>
                 </thead>
                 <tbody>
-                  ${state.orders.map(o => {
-                    const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+                  ${filteredOrders.map(o => {
                     return `
                       <tr class="border-b">
-                        <td class="py-2.5 font-bold">#${esc(o.order_code)}</td>
+                        <td class="py-2.5 font-bold">#${esc(o.order_code)}<div class="text-[11px] text-slate-400">${fmtTime(o.created_at)}</div></td>
                         <td>${esc(o.store_name)}</td>
-                        <td>${esc(o.customer_name)} <span class="text-xs text-slate-400" dir="ltr">${esc(orderPhone(o))}</span></td>
+                        <td>${esc(o.customer_name)} <div class="text-xs text-slate-400" dir="ltr">${esc(orderPhone(o))}</div></td>
                         <td class="font-bold text-emerald-700">${esc(o.customer_total)} ₪</td>
-                        <td><span class="${st.cls} px-2 py-0.5 rounded-full text-xs font-bold">${st.text}</span></td>
+                        <td>
+                          <select onchange="updateOrderStatus(${o.id}, this.value)" class="border rounded-lg px-2 py-1 text-xs font-bold">
+                            ${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status===k?'selected':''}>${v.text}</option>`).join('')}
+                          </select>
+                        </td>
+                        <td class="py-2">
+                          <button onclick="deleteOrder(${o.id}, '${esc(o.order_code)}')" class="bg-rose-700 hover:bg-rose-800 text-white px-3 py-1 rounded-lg text-xs font-bold">حذف الطلبية</button>
+                        </td>
                       </tr>
                     `;
                   }).join('')}
@@ -1268,7 +1474,8 @@
                         <td><span class="${ap.cls} px-2 py-0.5 rounded-full text-xs font-bold">${ap.text}</span></td>
                         <td class="py-2 flex gap-1">
                           <button onclick="setApproval('drivers', '${d.id}', 'approved')" class="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">قبول</button>
-                          <button onclick="setApproval('drivers', '${d.id}', 'rejected')" class="bg-rose-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">رفض</button>
+                          <button onclick="setApproval('drivers', '${d.id}', 'rejected')" class="bg-amber-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">رفض</button>
+                          <button onclick="deleteDriver('${d.id}', '${esc(d.full_name)}')" class="bg-rose-700 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button>
                         </td>
                       </tr>
                     `;
