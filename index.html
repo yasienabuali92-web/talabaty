@@ -3,32 +3,81 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>وصلها إكسبرس - نظام الطلبات والتوصيل</title>
+  <title>طلباتي - نظام الطلبات والتوصيل</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
   <style>
-    body { font-family: 'Cairo', sans-serif; }
+    :root {
+      --bg-cream: #EAD6CA;
+      --bg-card: #F5E8E0;
+      --ink-dark: #221D1B;
+      --ink-muted: #6B5C55;
+      --accent-roast: #3A251D;
+      --footer-dark: #1B1817;
+    }
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: var(--bg-cream);
+      color: var(--ink-dark);
+    }
     .toast-enter { animation: slideIn 0.22s ease-out forwards; }
     @keyframes slideIn {
       from { transform: translateY(-14px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
     }
+    .hero-mask {
+      background:
+        radial-gradient(circle at 76% 58%, rgba(0,0,0,0.08) 0%, rgba(20,16,14,0.88) 42%, rgba(16,13,12,0.97) 100%),
+        linear-gradient(135deg, #2B211D 0%, #141110 100%);
+    }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col">
 
   <div id="toast-container" class="fixed top-4 left-4 z-50 flex flex-col gap-2 max-w-sm"></div>
   <div id="app" class="flex-1"></div>
 
-  <footer class="bg-slate-900 text-slate-400 text-xs py-3 px-4 mt-10">
-    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
-      <span>© 2026 وصلها إكسبرس — نظام الطلبات والتوصيل</span>
-      <div class="flex items-center gap-3">
-        <a href="#/customer" class="hover:text-white underline">الزبون</a>
-        <a href="#/store" class="hover:text-white underline">بوابة المتاجر</a>
-        <a href="#/driver" class="hover:text-white underline">عامل التوصيل</a>
-        <a href="#/admin" class="hover:text-white underline">الإدارة</a>
+  <footer class="bg-[#1B1817] text-[#CFC3BC] text-xs pt-12 pb-6 px-4 mt-14">
+    <div class="max-w-6xl mx-auto">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-8 pb-10 border-b border-white/10">
+        <div>
+          <h4 class="text-white font-extrabold text-sm mb-3">طلباتي</h4>
+          <ul class="space-y-2">
+            <li><a href="#/customer" class="hover:text-white transition">الرئيسية</a></li>
+            <li><a href="#/customer" onclick="state.customerTab='tracking';" class="hover:text-white transition">متابعة الطلبات</a></li>
+            <li><a href="#/customer" onclick="state.customerTab='history';" class="hover:text-white transition">سجل الطلبات</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="text-white font-extrabold text-sm mb-3">الأقسام</h4>
+          <ul class="space-y-2">
+            <li><a href="#/customer" class="hover:text-white transition">المطاعم</a></li>
+            <li><a href="#/customer" class="hover:text-white transition">المتاجر</a></li>
+            <li><a href="#/customer" class="hover:text-white transition">المشروبات والحلويات</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="text-white font-extrabold text-sm mb-3">الشركاء</h4>
+          <ul class="space-y-2">
+            <li><a href="#/store" class="hover:text-white transition">بوابة المتاجر</a></li>
+            <li><a href="#/driver" class="hover:text-white transition">عامل التوصيل</a></li>
+            <li><a href="#/admin" class="hover:text-white transition">الإدارة</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="text-white font-extrabold text-sm mb-3">تواصل معنا</h4>
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-md bg-white text-[#1B1817] flex items-center justify-center font-extrabold">ط</span>
+            <span class="w-8 h-8 rounded-md bg-white text-[#1B1817] flex items-center justify-center font-extrabold">⚡</span>
+            <span class="w-8 h-8 rounded-md bg-white text-[#1B1817] flex items-center justify-center font-extrabold">📍</span>
+          </div>
+          <p class="mt-3 text-[11px] text-[#9E918A]">دعم فوري للأرقام +970 / +972</p>
+        </div>
+      </div>
+      <div class="pt-5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9E918A]">
+        <span>© 2026 طلباتي — جميع الحقوق محفوظة</span>
+        <span>إعدادات الخصوصية • الشروط والأحكام</span>
       </div>
     </div>
   </footer>
@@ -62,6 +111,7 @@
       adminBusy: false,
       ringMuted: false,
       customerTab: 'tracking',
+      customerSearch: '',
       adminTab: 'stores',
       orderSearch: '',
       orderStatusFilter: 'all',
@@ -76,24 +126,43 @@
     let audioCtx = null;
 
     const STATUS_LABELS = {
-      pending: { text: 'بانتظار موافقة المتجر', cls: 'bg-amber-100 text-amber-800' },
-      preparing: { text: 'قيد التحضير', cls: 'bg-blue-100 text-blue-800' },
-      ready: { text: 'جاهز للتوصيل', cls: 'bg-purple-100 text-purple-800' },
-      picked_up: { text: 'استلمه عامل التوصيل', cls: 'bg-slate-200 text-slate-800' },
-      delivering: { text: 'قيد التوصيل', cls: 'bg-indigo-100 text-indigo-800' },
-      delivered: { text: 'تم التسليم', cls: 'bg-emerald-100 text-emerald-800' }
+      pending: { text: 'بانتظار موافقة المتجر', cls: 'bg-amber-100 text-amber-900' },
+      preparing: { text: 'قيد التحضير', cls: 'bg-stone-200 text-stone-900' },
+      ready: { text: 'جاهز للتوصيل', cls: 'bg-[#3A251D] text-[#F5E8E0]' },
+      picked_up: { text: 'استلمه عامل التوصيل', cls: 'bg-stone-300 text-stone-900' },
+      delivering: { text: 'قيد التوصيل', cls: 'bg-amber-200 text-stone-900' },
+      delivered: { text: 'تم التسليم', cls: 'bg-emerald-900 text-emerald-50' }
     };
 
     const APPROVAL_LABELS = {
-      pending: { text: 'بانتظار القبول', cls: 'bg-amber-100 text-amber-800' },
-      approved: { text: 'مقبول', cls: 'bg-emerald-100 text-emerald-700' },
-      rejected: { text: 'مرفوض', cls: 'bg-rose-100 text-rose-700' }
+      pending: { text: 'بانتظار القبول', cls: 'bg-amber-100 text-amber-900' },
+      approved: { text: 'مقبول', cls: 'bg-emerald-900 text-emerald-50' },
+      rejected: { text: 'مرفوض', cls: 'bg-rose-900 text-rose-50' }
     };
 
-    function showToast(msg, color = 'bg-emerald-600') {
+    function brandLogoHtml(light = false) {
+      const stroke = light ? '#F5E8E0' : '#221D1B';
+      const sub = light ? 'text-[#D7C4B8]' : 'text-[#6B5C55]';
+      return `
+        <div class="flex items-center gap-2.5 select-none">
+          <svg width="42" height="42" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="شعار طلباتي">
+            <path d="M16 11C16 8.8 18.5 8 18.5 6M24 12C24 9.5 26.5 8.5 26.5 6.5M31 11C31 9 33 8.2 33 6.5" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>
+            <path d="M11 19H33V29C33 35.6 27.6 41 21 41H20C14.5 41 11 36.8 11 31V19Z" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M33 22H37.5C40 22 42 24 42 26.5C42 29 40 31 37.5 31H33" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="22" cy="29" r="3.2" fill="#A45A3D"/>
+          </svg>
+          <div class="leading-tight">
+            <div class="text-xl font-extrabold tracking-tight ${light ? 'text-[#F5E8E0]' : 'text-[#221D1B]'}">طلباتي</div>
+            <div class="text-[10px] font-bold ${sub}">TALABATI</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function showToast(msg, color = 'bg-[#221D1B]') {
       const container = document.getElementById('toast-container');
       const el = document.createElement('div');
-      el.className = `toast-enter ${color} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold`;
+      el.className = `toast-enter ${color} text-[#F5E8E0] px-4 py-3 rounded-xl shadow-lg text-sm font-semibold border border-white/10`;
       el.textContent = msg;
       container.appendChild(el);
       setTimeout(() => el.remove(), 4500);
@@ -206,7 +275,7 @@
     function muteRingerTemporarily() {
       state.ringMuted = true;
       stopAlertRinger();
-      showToast('تم كتم الرنة مؤقتاً', 'bg-slate-700');
+      showToast('تم كتم الرنة مؤقتاً', 'bg-stone-700');
       render();
     }
 
@@ -282,22 +351,22 @@
       const items = o.items || [];
       const count = items.reduce((a, i) => a + Number(i.qty || 0), 0);
       return `
-        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden mb-3">
-          <div class="px-3 py-1.5 bg-slate-100 text-xs font-extrabold text-slate-600">
+        <div class="bg-[#FAF3EE] border border-[#DFC9BC] rounded-xl overflow-hidden mb-3">
+          <div class="px-3 py-1.5 bg-[#EAD6CA] text-xs font-extrabold text-[#3A251D]">
             المطلوب في الطلب (${count} قطعة)
           </div>
           ${items.map(i => `
-            <div class="flex items-center justify-between px-3 py-2.5 border-t border-slate-100">
+            <div class="flex items-center justify-between px-3 py-2.5 border-t border-[#EBDAD0]">
               <div class="flex items-center gap-3">
-                <span class="min-w-[2.5rem] text-center bg-emerald-600 text-white text-base font-extrabold rounded-lg py-0.5">
+                <span class="min-w-[2.5rem] text-center bg-[#221D1B] text-[#F5E8E0] text-sm font-extrabold rounded-lg py-0.5">
                   ${esc(i.qty)}×
                 </span>
                 ${i.image_url ? `<img src="${esc(i.image_url)}" alt="" onclick="viewImage(this.src)" class="w-12 h-12 object-cover rounded-lg cursor-zoom-in">` : ''}
                 <span class="font-extrabold">${esc(i.name)}</span>
               </div>
-              <span class="text-sm font-bold text-slate-500">${Number(i.price) * Number(i.qty)} ₪</span>
+              <span class="text-sm font-bold text-[#6B5C55]">${Number(i.price) * Number(i.qty)} ₪</span>
             </div>`).join('')}
-          <div class="flex justify-between px-3 py-2 bg-slate-50 border-t text-sm font-extrabold">
+          <div class="flex justify-between px-3 py-2 bg-[#F5E8E0] border-t border-[#EBDAD0] text-sm font-extrabold">
             <span>مجموع الأصناف</span>
             <span>${esc(o.subtotal)} ₪</span>
           </div>
@@ -307,17 +376,17 @@
     function orderCustomerHtml(o) {
       const ph = orderPhone(o);
       return `
-        <div class="text-sm text-slate-700 space-y-1 mb-3">
+        <div class="text-sm text-[#3A251D] space-y-1 mb-3">
           <div>👤 <strong>${esc(o.customer_name)}</strong></div>
-          ${ph ? `<div>📞 <a class="text-blue-600 font-bold underline" dir="ltr" href="tel:${esc(ph)}">${esc(ph)}</a></div>` : ''}
+          ${ph ? `<div>📞 <a class="text-[#8B4A32] font-bold underline" dir="ltr" href="tel:${esc(ph)}">${esc(ph)}</a></div>` : ''}
           <div>📍 ${esc(orderAddress(o))}</div>
         </div>`;
     }
 
     function itemThumb(item, cls) {
       return item.image_url
-        ? `<img src="${esc(item.image_url)}" alt="" loading="lazy" onclick="viewImage(this.src)" class="${cls} object-cover rounded-xl bg-slate-100 cursor-zoom-in">`
-        : `<div class="${cls} rounded-xl bg-slate-100 flex items-center justify-center text-xl text-slate-300">🍽️</div>`;
+        ? `<img src="${esc(item.image_url)}" alt="" loading="lazy" onclick="viewImage(this.src)" class="${cls} object-cover rounded-2xl bg-[#EBDAD0] cursor-zoom-in">`
+        : `<div class="${cls} rounded-2xl bg-[#EBDAD0] flex items-center justify-center text-xl text-[#6B5C55]">☕</div>`;
     }
 
     function viewImage(url) {
@@ -378,16 +447,16 @@
     }
 
     function checkoutHtml() {
-      const IN = 'w-full border rounded-xl px-3 py-2 text-sm';
+      const IN = 'w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm text-[#221D1B]';
       const d = state.checkoutData || {};
       return `
         <div class="mt-4 space-y-2">
-          <p class="text-xs text-slate-500">أدخل الاسم ورقم الهاتف (+970 / +972 أو 05) والعنوان إجبارياً لإرسال الطلب.</p>
+          <p class="text-xs text-[#6B5C55]">أدخل الاسم ورقم الهاتف (+970 / +972 أو 05) والعنوان إجبارياً لإرسال الطلب.</p>
           <input id="cust-name" type="text" value="${esc(d.name || '')}" placeholder="الاسم الكامل *" class="${IN}" required />
           <input id="cust-phone" type="tel" dir="ltr" value="${esc(d.phone || '')}" placeholder="+9725... أو +9705... أو 05... *" class="${IN} text-right" required />
           <input id="cust-addr" type="text" value="${esc(d.addr || '')}" placeholder="عنوان التوصيل (المدينة، الحي، الشارع) *" class="${IN}" required />
-          <p class="text-xs text-emerald-700">كل ${Number(state.settings.loyalty_threshold) || 10} طلبات مكتملة تمنحك توصيلة مجانية.</p>
-          <button ${state.orderSubmitting ? 'disabled' : ''} onclick="confirmOrderDirect()" class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-3 rounded-xl font-extrabold">
+          <p class="text-xs text-[#3A251D] font-bold">كل ${Number(state.settings.loyalty_threshold) || 10} طلبات مكتملة تمنحك توصيلة مجانية.</p>
+          <button ${state.orderSubmitting ? 'disabled' : ''} onclick="confirmOrderDirect()" class="w-full bg-[#221D1B] hover:bg-[#3A251D] disabled:opacity-60 text-[#F5E8E0] py-3 rounded-xl font-extrabold">
             ${state.orderSubmitting ? 'جاري إرسال الطلب...' : 'تأكيد وإرسال الطلب'}
           </button>
         </div>`;
@@ -403,20 +472,20 @@
       state.checkoutData = { name, phone: rawPhone, addr };
 
       if (!name || !rawPhone || !addr) {
-        return showToast('يرجى إدخال الاسم ورقم الهاتف والعنوان', 'bg-rose-600');
+        return showToast('يرجى إدخال الاسم ورقم الهاتف والعنوان', 'bg-rose-800');
       }
       if (!cart.length) {
-        return showToast('السلة فارغة', 'bg-rose-600');
+        return showToast('السلة فارغة', 'bg-rose-800');
       }
 
       const phone = normalizePhone(rawPhone);
       if (!isValidCustomerPhone(phone)) {
-        return showToast('أدخل رقم هاتف صحيحاً بمفتاح +970 أو +972 (أو يبدأ بـ 05)', 'bg-rose-600');
+        return showToast('أدخل رقم هاتف صحيحاً بمفتاح +970 أو +972 (أو يبدأ بـ 05)', 'bg-rose-800');
       }
 
       const store = state.stores.find(s => String(s.id) === String(selectedStoreId));
       if (!store) {
-        return showToast('تعذر تحديد المتجر', 'bg-rose-600');
+        return showToast('تعذر تحديد المتجر', 'bg-rose-800');
       }
 
       state.orderSubmitting = true;
@@ -447,7 +516,7 @@
       if (error) {
         render();
         document.getElementById('cart-modal')?.classList.remove('hidden');
-        return showToast('تعذر إرسال الطلب: ' + error.message, 'bg-rose-600');
+        return showToast('تعذر إرسال الطلب: ' + error.message, 'bg-rose-800');
       }
 
       rememberOrder(orderCode);
@@ -521,10 +590,10 @@
     async function loginWithEmail(emailId, passId) {
       const email = (document.getElementById(emailId)?.value || '').trim().toLowerCase();
       const password = document.getElementById(passId)?.value || '';
-      if (!email || !password) return showToast('أدخل البريد وكلمة المرور', 'bg-rose-600');
+      if (!email || !password) return showToast('أدخل البريد وكلمة المرور', 'bg-rose-800');
 
       const { data, error } = await db.auth.signInWithPassword({ email, password });
-      if (error) return showToast('فشل الدخول: ' + error.message, 'bg-rose-600');
+      if (error) return showToast('فشل الدخول: ' + error.message, 'bg-rose-800');
       state.session = data.session;
       showToast('تم تسجيل الدخول');
       render();
@@ -544,7 +613,7 @@
       const category = document.getElementById('reg-store-cat')?.value;
       const email = (document.getElementById('reg-store-email')?.value || '').trim().toLowerCase();
       const password = document.getElementById('reg-store-password')?.value || '';
-      if (!name || !email || !password) return showToast('أكمل بيانات المتجر', 'bg-rose-600');
+      if (!name || !email || !password) return showToast('أكمل بيانات المتجر', 'bg-rose-800');
 
       const slug = name.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-') + '-' + Math.floor(100 + Math.random() * 900);
       const { data, error } = await db.auth.signUp({
@@ -552,7 +621,7 @@
         password,
         options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}#/store` }
       });
-      if (error) return showToast('خطأ التسجيل: ' + error.message, 'bg-rose-600');
+      if (error) return showToast('خطأ التسجيل: ' + error.message, 'bg-rose-800');
 
       await db.from('stores').insert({
         owner_id: data.user?.id || null,
@@ -560,7 +629,7 @@
         name,
         slug,
         category,
-        image: '🏪',
+        image: '☕',
         is_open: false,
         profile_complete: true,
         approval_status: 'pending'
@@ -578,14 +647,14 @@
       const vehicle_type = document.getElementById('drv-vehicle')?.value;
       const email = (document.getElementById('drv-email')?.value || '').trim().toLowerCase();
       const password = document.getElementById('drv-password')?.value || '';
-      if (!full_name || !phone || !email || !password) return showToast('أكمل بيانات السائق', 'bg-rose-600');
+      if (!full_name || !phone || !email || !password) return showToast('أكمل بيانات السائق', 'bg-rose-800');
 
       const { data, error } = await db.auth.signUp({
         email,
         password,
         options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}#/driver` }
       });
-      if (error) return showToast('خطأ التسجيل: ' + error.message, 'bg-rose-600');
+      if (error) return showToast('خطأ التسجيل: ' + error.message, 'bg-rose-800');
 
       await db.from('drivers').insert({
         user_id: data.user?.id || null,
@@ -604,13 +673,13 @@
 
     async function toggleStoreOpen(storeId, isOpen) {
       const { error } = await db.from('stores').update({ is_open: isOpen }).eq('id', storeId);
-      if (error) return showToast(error.message, 'bg-rose-600');
+      if (error) return showToast(error.message, 'bg-rose-800');
       await fetchAllData();
     }
 
     async function toggleItemAvail(itemId, available) {
       const { error } = await db.from('menu_items').update({ available }).eq('id', itemId);
-      if (error) return showToast(error.message, 'bg-rose-600');
+      if (error) return showToast(error.message, 'bg-rose-800');
       await fetchAllData();
     }
 
@@ -618,16 +687,23 @@
       state.ringMuted = false;
       stopAlertRinger();
       const { error } = await db.from('orders').update({ status }).eq('id', orderId);
-      if (error) return showToast(error.message, 'bg-rose-600');
+      if (error) return showToast(error.message, 'bg-rose-800');
       showToast(status === 'picked_up' ? 'تم تسجيل استلام الطلب؛ نُقل إلى سجل الطلبات' : 'تم تحديث حالة الطلب');
       await fetchAllData();
     }
 
-    // ============== 1. الزبون ==============
+    // ============== 1. الزبون (تصميم مستوحى من الصورة) ==============
     function renderCustomer() {
+      const q = (state.customerSearch || '').trim().toLowerCase();
       const approvedStores = state.stores.filter(s => (s.approval_status || 'approved') === 'approved');
+      const filteredStores = q
+        ? approvedStores.filter(s => String(s.name || '').toLowerCase().includes(q) || String(s.category || '').toLowerCase().includes(q))
+        : approvedStores;
+
       const openStore = selectedStoreId ? approvedStores.find(s => String(s.id) === String(selectedStoreId) && !isStoreSoon(s)) : null;
       const storeItems = openStore ? state.items.filter(i => String(i.store_id) === String(openStore.id)) : [];
+      const featuredItems = state.items.filter(i => i.available).slice(0, 6);
+
       const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
       const delivery = calcDelivery(subtotal, state.settings, state.checkoutData?.phone || '');
 
@@ -651,197 +727,254 @@
       });
 
       return `
-        <header class="bg-white shadow-sm sticky top-0 z-30">
-          <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-            <div class="flex items-center gap-2 cursor-pointer" onclick="selectedStoreId=null; render();">
-              <span class="text-2xl">🛵</span>
-              <div>
-                <h1 class="text-xl font-extrabold text-emerald-600 leading-tight">وصلها إكسبرس</h1>
-                <p class="text-xs text-slate-500">اطلب من أفضل المطاعم والمتاجر</p>
-              </div>
+        <header class="bg-[#EAD6CA]/95 backdrop-blur border-b border-[#D5BFAF] sticky top-0 z-30">
+          <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div class="cursor-pointer" onclick="selectedStoreId=null; render();">${brandLogoHtml(false)}</div>
+            <nav class="hidden md:flex items-center gap-6 text-sm font-bold text-[#221D1B]">
+              <a href="#/customer" onclick="selectedStoreId=null; render();" class="hover:text-[#8B4A32]">الرئيسية</a>
+              <a href="#stores-section" class="hover:text-[#8B4A32]">المتاجر</a>
+              <a href="#featured-section" class="hover:text-[#8B4A32]">الأكثر طلباً</a>
+              <a href="#orders-section" class="hover:text-[#8B4A32]">طلباتي</a>
+            </nav>
+            <div class="flex items-center gap-2">
+              <input type="text" value="${esc(state.customerSearch)}" oninput="state.customerSearch=this.value; render();" placeholder="ابحث عن متجر..."
+                class="bg-[#F5E8E0] border border-[#D4BEB2] rounded-full px-3.5 py-1.5 text-xs w-36 sm:w-48 focus:outline-none" />
+              <button onclick="document.getElementById('cart-modal').classList.remove('hidden')"
+                class="bg-[#221D1B] hover:bg-[#3A251D] text-[#F5E8E0] px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-2">
+                <span>السلة</span>
+                <span class="bg-[#EAD6CA] text-[#221D1B] rounded-full px-2 py-0.5 text-[11px] font-extrabold">${cart.reduce((a,b)=>a+b.qty,0)}</span>
+              </button>
             </div>
-            <button onclick="document.getElementById('cart-modal').classList.remove('hidden')"
-              class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow">
-              <span>السلة</span>
-              <span class="bg-white text-emerald-700 rounded-full px-2 py-0.5 text-xs font-extrabold">${cart.reduce((a,b)=>a+b.qty,0)}</span>
-            </button>
           </div>
         </header>
 
-        <main class="max-w-6xl mx-auto px-4 py-6">
+        <main class="max-w-6xl mx-auto px-4 py-6 space-y-12">
           ${openStore ? `
-            <button onclick="selectedStoreId=null; render();" class="mb-4 text-sm font-bold text-emerald-600 hover:underline">
-              ← العودة إلى جميع المتاجر والمطاعم
-            </button>
-            <div class="bg-white rounded-2xl p-6 shadow-sm mb-6 flex items-center justify-between">
-              <div class="flex items-center gap-4">
-                <div class="text-5xl">${esc(openStore.image || '🏪')}</div>
-                <div>
-                  <h2 class="text-2xl font-extrabold">${esc(openStore.name)}</h2>
-                  <p class="text-slate-500 text-sm">${esc(openStore.category || '')}</p>
+            <div>
+              <button onclick="selectedStoreId=null; render();" class="mb-4 text-sm font-extrabold text-[#3A251D] hover:underline">
+                ← العودة إلى جميع المتاجر
+              </button>
+              <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-6 mb-6 flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                  <div class="text-5xl bg-[#EAD6CA] p-3 rounded-2xl">${esc(openStore.image || '☕')}</div>
+                  <div>
+                    <h2 class="text-2xl font-extrabold">${esc(openStore.name)}</h2>
+                    <p class="text-[#6B5C55] text-sm">${esc(openStore.category || '')}</p>
+                  </div>
                 </div>
+                <span class="px-3.5 py-1 rounded-full text-xs font-extrabold ${openStore.is_open ? 'bg-[#221D1B] text-[#F5E8E0]' : 'bg-rose-900 text-rose-50'}">
+                  ${openStore.is_open ? 'مفتوح الآن' : 'مغلق اليوم'}
+                </span>
               </div>
-              <span class="px-3 py-1 rounded-full text-xs font-bold ${openStore.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
-                ${openStore.is_open ? 'مفتوح الآن' : 'مغلق اليوم'}
-              </span>
-            </div>
-            ${storeItems.length === 0 ? `
-              <div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm">لا توجد أصناف مضافة في هذا المتجر بعد.</div>
-            ` : `
-              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                ${storeItems.map(item => `
-                  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col justify-between ${!item.available ? 'opacity-60' : ''}">
-                    ${item.image_url ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" onclick="viewImage(this.src)" class="w-full h-40 object-cover rounded-xl mb-3 bg-slate-100 cursor-zoom-in">` : ''}
-                    <div>
-                      <div class="flex items-start justify-between gap-2">
-                        <h3 class="font-bold text-lg">${esc(item.name)}</h3>
-                        <span class="font-extrabold text-emerald-600 whitespace-nowrap">${esc(item.price)} ₪</span>
-                      </div>
-                      ${!item.available ? '<span class="inline-block mt-2 text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">نفذ من المتجر</span>' : ''}
-                    </div>
-                    <button ${(!openStore.is_open || !item.available) ? 'disabled' : ''}
-                      onclick="addToCart('${openStore.id}', '${item.id}')"
-                      class="mt-4 w-full py-2.5 rounded-xl text-sm font-bold ${(!openStore.is_open || !item.available) ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
-                      ${!openStore.is_open ? 'المتجر مغلق' : (!item.available ? 'نفذت الكمية' : 'إضافة إلى السلة +')}
-                    </button>
-                  </div>
-                `).join('')}
-              </div>
-            `}
-          ` : `
-            <div class="bg-gradient-to-l from-emerald-600 to-teal-600 rounded-2xl p-6 text-white mb-6 shadow-md">
-              <h2 class="text-2xl font-extrabold mb-1">شو نفسك تطلب اليوم؟</h2>
-              <p class="text-emerald-100 text-sm">
-                ${state.settings.payer === 'store'
-                  ? 'التوصيل مجاني على الزبون! (مدفوع من المتجر)'
-                  : `رسوم التوصيل ${esc(state.settings.base_fee)} ₪ — وتصبح ${esc(state.settings.discounted_fee)} ₪ عند الطلب بقيمة ${esc(state.settings.threshold)} ₪ فأكثر.`}
-              </p>
-            </div>
-            ${approvedStores.length === 0 ? `
-              <div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm mb-10">لا توجد متاجر متاحة حالياً.</div>
-            ` : `
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-10">
-                ${approvedStores.map(store => {
-                  const count = state.items.filter(i => String(i.store_id) === String(store.id)).length;
-                  const soon = isStoreSoon(store);
-                  return `
-                    <div ${soon ? '' : `onclick="selectedStoreId='${store.id}'; render();"`}
-                      class="bg-white rounded-2xl p-5 shadow-sm transition border border-slate-100 ${soon ? 'opacity-75 cursor-not-allowed' : 'hover:shadow-md cursor-pointer'}">
-                      <div class="flex items-start justify-between">
-                        <div class="text-4xl bg-slate-50 p-3 rounded-2xl">${esc(store.image || '🏪')}</div>
-                        ${soon
-                          ? '<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800">SOON • قريباً</span>'
-                          : `<span class="px-3 py-1 rounded-full text-xs font-bold ${store.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${store.is_open ? 'مفتوح' : 'مغلق'}</span>`
-                        }
-                      </div>
-                      <h4 class="text-lg font-extrabold mt-4">${esc(store.name || 'متجر قيد التجهيز')}</h4>
-                      <p class="text-sm text-slate-500">${esc(store.category || 'قريباً')} • ${soon ? 'سيتم الافتتاح قريباً' : `${count} أصناف`}</p>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            `}
-
-            ${customerOrders.length > 0 ? `
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-2">
-                  <button onclick="state.customerTab='tracking'; render();"
-                    class="px-4 py-2 rounded-xl text-sm font-extrabold ${state.customerTab==='tracking'?'bg-emerald-600 text-white':'bg-white text-slate-700 border'}">
-                    متابعة الطلبات (${activeTrackedOrders.length})
-                  </button>
-                  <button onclick="state.customerTab='history'; render();"
-                    class="px-4 py-2 rounded-xl text-sm font-extrabold ${state.customerTab==='history'?'bg-slate-900 text-white':'bg-white text-slate-700 border'}">
-                    سجل الطلبات (${customerOrders.length})
-                  </button>
-                </div>
-                ${state.customerTab === 'history' ? `
-                  <button onclick="clearCustomerHistory()" class="text-xs font-bold text-rose-600 hover:underline">مسح السجل</button>
-                ` : ''}
-              </div>
-
-              ${state.customerTab === 'tracking' ? `
-                ${activeTrackedOrders.length === 0 ? `
-                  <div class="bg-white rounded-2xl p-6 text-center text-slate-400 text-sm shadow-sm">
-                    لا توجد طلبات قيد المتابعة حالياً (تُخفى الطلبات تلقائياً بعد 12 ساعة).
-                  </div>
-                ` : `
-                  <div class="space-y-3">
-                    ${activeTrackedOrders.map(entry => {
-                      const o = entry.order;
-                      const st = STATUS_LABELS[o?.status] || STATUS_LABELS.pending;
-                      return `
-                        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <div class="font-extrabold text-slate-900">${esc(entry.code)} — ${esc(o?.store_name || 'متجر')}</div>
-                            <div class="text-xs text-slate-500">${o ? (o.items || []).map(i => `${esc(i.name)} (×${esc(i.qty)})`).join('، ') : 'جاري التحديث...'}</div>
-                            <div class="text-[11px] text-slate-400 mt-0.5">${fmtTime(entry.createdAt)}</div>
-                          </div>
-                          <div class="flex flex-wrap items-center gap-2">
-                            ${o ? `<span class="font-extrabold text-emerald-600">${esc(o.customer_total)} ₪</span>` : ''}
-                            <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
-                            <button onclick="hideCustomerTrackingOrder('${esc(entry.code)}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg text-xs font-bold">
-                              حذف من المتابعة
-                            </button>
-                          </div>
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                `}
+              ${storeItems.length === 0 ? `
+                <div class="bg-[#F5E8E0] rounded-3xl p-10 text-center text-[#6B5C55]">لا توجد أصناف مضافة في هذا المتجر بعد.</div>
               ` : `
-                <div class="space-y-3">
-                  ${customerOrders.map(entry => {
-                    const o = entry.order;
-                    const st = STATUS_LABELS[o?.status] || STATUS_LABELS.pending;
-                    return `
-                      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <div class="font-extrabold text-slate-900">${esc(entry.code)} — ${esc(o?.store_name || 'متجر')}</div>
-                          <div class="text-xs text-slate-500">${o ? (o.items || []).map(i => `${esc(i.name)} (×${esc(i.qty)})`).join('، ') : 'طلب سابق'}</div>
-                          <div class="text-[11px] text-slate-400 mt-0.5">${fmtTime(entry.createdAt)}</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  ${storeItems.map(item => `
+                    <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 flex flex-col justify-between ${!item.available ? 'opacity-60' : ''}">
+                      ${item.image_url ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" onclick="viewImage(this.src)" class="w-full h-44 object-cover rounded-2xl mb-4 cursor-zoom-in">` : `<div class="w-full h-44 rounded-2xl mb-4 bg-[#EAD6CA] flex items-center justify-center text-4xl">☕</div>`}
+                      <div>
+                        <div class="flex items-start justify-between gap-2">
+                          <h3 class="font-extrabold text-lg">${esc(item.name)}</h3>
+                          <span class="font-extrabold text-[#3A251D] whitespace-nowrap">${esc(item.price)} ₪</span>
                         </div>
-                        <div class="flex items-center gap-3">
-                          ${o ? `<span class="font-extrabold text-emerald-600">${esc(o.customer_total)} ₪</span>` : ''}
-                          <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                        ${!item.available ? '<span class="inline-block mt-2 text-xs bg-rose-900 text-rose-50 px-2.5 py-0.5 rounded-full font-bold">نفذ من المتجر</span>' : ''}
+                      </div>
+                      <button ${(!openStore.is_open || !item.available) ? 'disabled' : ''}
+                        onclick="addToCart('${openStore.id}', '${item.id}')"
+                        class="mt-4 w-full py-2.5 rounded-full text-xs font-extrabold ${(!openStore.is_open || !item.available) ? 'bg-stone-300 text-stone-500 cursor-not-allowed' : 'bg-[#221D1B] hover:bg-[#3A251D] text-[#F5E8E0]'}">
+                        ${!openStore.is_open ? 'المتجر مغلق' : (!item.available ? 'نفذت الكمية' : 'أضف للسلة')}
+                      </button>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          ` : `
+            <!-- بانر علوي داكن مستوحى من الصورة -->
+            <section class="hero-mask rounded-3xl px-7 py-12 md:py-16 text-[#F5E8E0] shadow-xl relative overflow-hidden">
+              <div class="max-w-xl space-y-3">
+                <p class="text-xs tracking-widest uppercase text-[#D7C4B8] font-bold">TALABATI EXPRESS DELIVERY</p>
+                <h1 class="text-4xl md:text-5xl font-extrabold tracking-wide">طلباتي</h1>
+                <p class="text-sm text-[#E5D4C9] leading-relaxed">
+                  ${state.settings.payer === 'store'
+                    ? 'التوصيل مجاني على الزبون! اطلب من أفضل المتاجر والمطاعم بضغطة واحدة.'
+                    : `رسوم التوصيل ${esc(state.settings.base_fee)} ₪ — وتصبح ${esc(state.settings.discounted_fee)} ₪ عند الطلب بقيمة ${esc(state.settings.threshold)} ₪ فأكثر.`}
+                </p>
+                <div class="pt-2 flex flex-wrap gap-3">
+                  <a href="#stores-section" class="bg-[#F5E8E0] text-[#221D1B] hover:bg-white px-6 py-2.5 rounded-full text-xs font-extrabold transition">اطلب الآن</a>
+                  <a href="#orders-section" class="border border-[#F5E8E0]/40 text-[#F5E8E0] hover:bg-white/10 px-5 py-2.5 rounded-full text-xs font-extrabold transition">تتبع طلبك</a>
+                </div>
+              </div>
+            </section>
+
+            <!-- قسم المتاجر (بنمط TOP CATEGORIES) -->
+            <section id="stores-section" class="space-y-5">
+              <div class="text-center space-y-1">
+                <h2 class="text-2xl font-extrabold tracking-wide text-[#221D1B]">أبرز المتاجر</h2>
+                <p class="text-xs text-[#6B5C55]">اختر متجرك المفضل وابدأ طلبك مباشرة</p>
+              </div>
+
+              ${filteredStores.length === 0 ? `
+                <div class="bg-[#F5E8E0] rounded-3xl p-10 text-center text-[#6B5C55]">لا توجد متاجر مطابقة حالياً.</div>
+              ` : `
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  ${filteredStores.map(store => {
+                    const count = state.items.filter(i => String(i.store_id) === String(store.id)).length;
+                    const soon = isStoreSoon(store);
+                    return `
+                      <div ${soon ? '' : `onclick="selectedStoreId='${store.id}'; render();"`}
+                        class="group relative rounded-3xl overflow-hidden bg-[#3A251D] text-[#F5E8E0] min-h-[210px] p-6 flex flex-col justify-between shadow-sm transition ${soon ? 'opacity-80 cursor-not-allowed' : 'hover:shadow-lg cursor-pointer'}">
+                        <div class="flex items-start justify-between">
+                          <span class="text-4xl bg-black/25 p-3 rounded-2xl">${esc(store.image || '☕')}</span>
+                          ${soon
+                            ? '<span class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#EAD6CA] text-[#221D1B]">SOON • قريباً</span>'
+                            : `<span class="px-3 py-1 rounded-full text-[11px] font-extrabold ${store.is_open ? 'bg-[#F5E8E0] text-[#221D1B]' : 'bg-rose-900 text-rose-50'}">${store.is_open ? 'مفتوح' : 'مغلق'}</span>`
+                          }
+                        </div>
+                        <div>
+                          <h3 class="text-xl font-extrabold">${esc(store.name || 'متجر قيد التجهيز')}</h3>
+                          <p class="text-xs text-[#E5D4C9] mt-0.5">${esc(store.category || 'قريباً')} • ${soon ? 'قريباً' : `${count} أصناف`}</p>
+                          ${!soon ? '<span class="inline-block mt-3 text-xs underline text-[#EAD6CA]">عرض القائمة ←</span>' : ''}
                         </div>
                       </div>
                     `;
                   }).join('')}
                 </div>
               `}
+            </section>
+
+            <!-- قسم الأكثر طلباً (بنمط TOP MILK SHAKES) -->
+            ${featuredItems.length > 0 ? `
+              <section id="featured-section" class="space-y-5">
+                <div class="text-center space-y-1">
+                  <h2 class="text-2xl font-extrabold tracking-wide text-[#221D1B]">الأكثر طلباً</h2>
+                  <p class="text-xs text-[#6B5C55]">أصناف جاهزة للإضافة السريعة إلى سلتك</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  ${featuredItems.map(item => `
+                    <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 flex flex-col justify-between">
+                      <div>
+                        ${item.image_url
+                          ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" onclick="viewImage(this.src)" class="w-full h-40 object-cover rounded-2xl mb-4 cursor-zoom-in">`
+                          : `<div class="w-full h-40 rounded-2xl mb-4 bg-[#EAD6CA] flex items-center justify-center text-4xl">☕</div>`
+                        }
+                        <h3 class="font-extrabold text-base text-[#221D1B]">${esc(item.name)}</h3>
+                        <p class="text-sm font-extrabold text-[#6B5C55] mt-1">${esc(item.price)} ₪</p>
+                      </div>
+                      <button onclick="addToCart('${item.store_id}', '${item.id}')"
+                        class="mt-4 w-fit bg-[#6E6763] hover:bg-[#221D1B] text-[#F5E8E0] px-5 py-2 rounded-full text-xs font-extrabold transition">
+                        أضف للسلة
+                      </button>
+                    </div>
+                  `).join('')}
+                </div>
+              </section>
             ` : ''}
+
+            <!-- متابعة الطلبات وسجل الزبون -->
+            <section id="orders-section" class="space-y-4">
+              ${customerOrders.length > 0 ? `
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <button onclick="state.customerTab='tracking'; render();"
+                      class="px-4 py-2 rounded-full text-xs font-extrabold ${state.customerTab==='tracking'?'bg-[#221D1B] text-[#F5E8E0]':'bg-[#F5E8E0] text-[#221D1B] border border-[#D4BEB2]'}">
+                      متابعة الطلبات (${activeTrackedOrders.length})
+                    </button>
+                    <button onclick="state.customerTab='history'; render();"
+                      class="px-4 py-2 rounded-full text-xs font-extrabold ${state.customerTab==='history'?'bg-[#3A251D] text-[#F5E8E0]':'bg-[#F5E8E0] text-[#221D1B] border border-[#D4BEB2]'}">
+                      سجل الطلبات (${customerOrders.length})
+                    </button>
+                  </div>
+                  ${state.customerTab === 'history' ? `
+                    <button onclick="clearCustomerHistory()" class="text-xs font-bold text-rose-900 hover:underline">مسح السجل</button>
+                  ` : ''}
+                </div>
+
+                ${state.customerTab === 'tracking' ? `
+                  ${activeTrackedOrders.length === 0 ? `
+                    <div class="bg-[#F5E8E0] rounded-3xl p-6 text-center text-[#6B5C55] text-sm">
+                      لا توجد طلبات قيد المتابعة حالياً (تُخفى الطلبات تلقائياً بعد 12 ساعة).
+                    </div>
+                  ` : `
+                    <div class="space-y-3">
+                      ${activeTrackedOrders.map(entry => {
+                        const o = entry.order;
+                        const st = STATUS_LABELS[o?.status] || STATUS_LABELS.pending;
+                        return `
+                          <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <div class="font-extrabold text-[#221D1B]">${esc(entry.code)} — ${esc(o?.store_name || 'متجر')}</div>
+                              <div class="text-xs text-[#6B5C55]">${o ? (o.items || []).map(i => `${esc(i.name)} (×${esc(i.qty)})`).join('، ') : 'جاري التحديث...'}</div>
+                              <div class="text-[11px] text-[#8B7B72] mt-0.5">${fmtTime(entry.createdAt)}</div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                              ${o ? `<span class="font-extrabold text-[#3A251D]">${esc(o.customer_total)} ₪</span>` : ''}
+                              <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                              <button onclick="hideCustomerTrackingOrder('${esc(entry.code)}')" class="bg-rose-900 hover:bg-rose-950 text-rose-50 px-3 py-1.5 rounded-lg text-xs font-bold">
+                                حذف من المتابعة
+                              </button>
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  `}
+                ` : `
+                  <div class="space-y-3">
+                    ${customerOrders.map(entry => {
+                      const o = entry.order;
+                      const st = STATUS_LABELS[o?.status] || STATUS_LABELS.pending;
+                      return `
+                        <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <div class="font-extrabold text-[#221D1B]">${esc(entry.code)} — ${esc(o?.store_name || 'متجر')}</div>
+                            <div class="text-xs text-[#6B5C55]">${o ? (o.items || []).map(i => `${esc(i.name)} (×${esc(i.qty)})`).join('، ') : 'طلب سابق'}</div>
+                            <div class="text-[11px] text-[#8B7B72] mt-0.5">${fmtTime(entry.createdAt)}</div>
+                          </div>
+                          <div class="flex items-center gap-3">
+                            ${o ? `<span class="font-extrabold text-[#3A251D]">${esc(o.customer_total)} ₪</span>` : ''}
+                            <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `}
+              ` : ''}
+            </section>
           `}
         </main>
 
-        <div id="cart-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+        <div id="cart-modal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl max-w-md w-full p-6 shadow-2xl">
             <div class="flex items-center justify-between mb-4">
-              <h3 class="text-xl font-extrabold">سلة الطلب</h3>
-              <button onclick="document.getElementById('cart-modal').classList.add('hidden')" class="text-slate-400 text-2xl">×</button>
+              <h3 class="text-xl font-extrabold">سلة طلباتي</h3>
+              <button onclick="document.getElementById('cart-modal').classList.add('hidden')" class="text-[#6B5C55] text-2xl">×</button>
             </div>
-            ${cart.length === 0 ? `<p class="text-slate-500 text-center py-8">سلتك فارغة حالياً.</p>` : `
+            ${cart.length === 0 ? `<p class="text-[#6B5C55] text-center py-8">سلتك فارغة حالياً.</p>` : `
               <div class="space-y-2.5 max-h-56 overflow-y-auto mb-4">
                 ${cart.map((item, idx) => `
-                  <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
+                  <div class="flex items-center justify-between bg-[#EAD6CA] p-3 rounded-xl">
                     <div>
                       <div class="font-bold text-sm">${esc(item.name)}</div>
-                      <div class="text-xs text-slate-500">${esc(item.price)} ₪ × ${esc(item.qty)}</div>
+                      <div class="text-xs text-[#6B5C55]">${esc(item.price)} ₪ × ${esc(item.qty)}</div>
                     </div>
                     <div class="flex items-center gap-2">
-                      <button onclick="changeQty(${idx}, -1)" class="w-7 h-7 bg-white border rounded-lg font-bold">-</button>
+                      <button onclick="changeQty(${idx}, -1)" class="w-7 h-7 bg-[#F5E8E0] rounded-lg font-bold">-</button>
                       <span class="text-sm font-bold">${esc(item.qty)}</span>
-                      <button onclick="changeQty(${idx}, 1)" class="w-7 h-7 bg-white border rounded-lg font-bold">+</button>
+                      <button onclick="changeQty(${idx}, 1)" class="w-7 h-7 bg-[#F5E8E0] rounded-lg font-bold">+</button>
                     </div>
                   </div>
                 `).join('')}
               </div>
-              <div class="border-t pt-3 space-y-1 text-sm">
+              <div class="border-t border-[#D4BEB2] pt-3 space-y-1 text-sm">
                 <div class="flex justify-between"><span>المنتجات:</span><span class="font-bold">${subtotal} ₪</span></div>
                 <div class="flex justify-between">
                   <span>التوصيل (${delivery.freeByLoyalty ? 'مجاني بنظام النقاط' : (state.settings.payer === 'store' ? 'على المتجر' : 'على الزبون')}):</span>
                   <span class="font-bold">${delivery.customerFee} ₪</span>
                 </div>
-                <div class="flex justify-between text-base font-extrabold text-emerald-700 pt-1"><span>الإجمالي:</span><span>${delivery.customerTotal} ₪</span></div>
+                <div class="flex justify-between text-base font-extrabold text-[#221D1B] pt-1"><span>الإجمالي:</span><span>${delivery.customerTotal} ₪</span></div>
               </div>
               ${checkoutHtml()}
             `}
@@ -854,34 +987,34 @@
     function renderStore(storeSlug) {
       if (!state.session) {
         return `
-          <header class="bg-blue-700 text-white">
+          <header class="bg-[#221D1B] text-[#F5E8E0]">
             <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-              <h1 class="text-xl font-extrabold">🔐 بوابة المتاجر والمطاعم</h1>
+              ${brandLogoHtml(true)}
               <div class="flex gap-2 text-xs font-bold">
-                <button onclick="state.storeAuthMode='login'; render();" class="px-3 py-1.5 rounded-lg ${state.storeAuthMode==='login'?'bg-white text-blue-700':'bg-blue-800'}">تسجيل دخول</button>
-                <button onclick="state.storeAuthMode='signup'; render();" class="px-3 py-1.5 rounded-lg ${state.storeAuthMode==='signup'?'bg-white text-blue-700':'bg-blue-800'}">إنشاء حساب وتقديم طلب</button>
+                <button onclick="state.storeAuthMode='login'; render();" class="px-3 py-1.5 rounded-lg ${state.storeAuthMode==='login'?'bg-[#EAD6CA] text-[#221D1B]':'bg-white/10'}">تسجيل دخول</button>
+                <button onclick="state.storeAuthMode='signup'; render();" class="px-3 py-1.5 rounded-lg ${state.storeAuthMode==='signup'?'bg-[#EAD6CA] text-[#221D1B]':'bg-white/10'}">إنشاء حساب</button>
               </div>
             </div>
           </header>
           <main class="max-w-md mx-auto px-4 py-10">
-            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-3">
+            <div class="bg-[#F5E8E0] rounded-3xl p-6 shadow-sm border border-[#D8C3B5] space-y-3">
               ${state.storeAuthMode === 'signup' ? `
                 <h2 class="text-lg font-extrabold">إنشاء حساب متجر وتقديم طلب</h2>
-                <input id="reg-store-name" type="text" placeholder="اسم المتجر أو المطعم" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <select id="reg-store-cat" class="w-full border rounded-xl px-3 py-2.5 text-sm">
+                <input id="reg-store-name" type="text" placeholder="اسم المتجر أو المطعم" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <select id="reg-store-cat" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm">
                   <option value="مطعم">مطعم</option>
                   <option value="متجر">متجر</option>
                   <option value="حلويات">حلويات</option>
                   <option value="سوبرماركت">سوبرماركت</option>
                 </select>
-                <input id="reg-store-email" type="email" placeholder="البريد الإلكتروني الخاص بالمتجر" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="reg-store-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <button onclick="registerStore()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">إنشاء الحساب وتقديم الطلب</button>
+                <input id="reg-store-email" type="email" placeholder="البريد الإلكتروني الخاص بالمتجر" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <input id="reg-store-password" type="password" placeholder="كلمة المرور" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="registerStore()" class="w-full bg-[#221D1B] text-[#F5E8E0] py-2.5 rounded-xl text-sm font-bold">إنشاء الحساب وتقديم الطلب</button>
               ` : `
                 <h2 class="text-lg font-extrabold">تسجيل دخول المتجر</h2>
-                <input id="store-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="store-login-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <button onclick="loginWithEmail('store-login-email', 'store-login-password')" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول المتجر</button>
+                <input id="store-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <input id="store-login-password" type="password" placeholder="كلمة المرور" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="loginWithEmail('store-login-email', 'store-login-password')" class="w-full bg-[#221D1B] text-[#F5E8E0] py-2.5 rounded-xl text-sm font-bold">دخول المتجر</button>
               `}
             </div>
           </main>
@@ -895,54 +1028,7 @@
         : state.stores.find(s => s.owner_id === user.id || (s.owner_email || '').toLowerCase() === email);
 
       if (!store) {
-        return `
-          <header class="bg-blue-700 text-white">
-            <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
-              <h1 class="text-xl font-extrabold">🏪 لوحة المتجر</h1>
-              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
-            </div>
-          </header>
-          <main class="max-w-lg mx-auto px-4 py-12 text-center">
-            <div class="bg-white rounded-2xl p-6 shadow-sm">لا يوجد متجر مرتبط بهذا الحساب.</div>
-          </main>
-        `;
-      }
-
-      const approval = store.approval_status || 'pending';
-      if (approval === 'pending') {
-        return `
-          <header class="bg-amber-600 text-white">
-            <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
-              <h1 class="text-xl font-extrabold">⏳ طلبك قيد مراجعة الإدارة</h1>
-              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
-            </div>
-          </header>
-          <main class="max-w-lg mx-auto px-4 py-14 text-center">
-            <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
-              <div class="text-4xl">⏳</div>
-              <h2 class="text-xl font-extrabold">${esc(store.name)}</h2>
-              <p class="text-sm text-slate-600">تم استلام طلب متجرك وهو الآن بانتظار قبول أو رفض الإدارة.</p>
-            </div>
-          </main>
-        `;
-      }
-
-      if (approval === 'rejected') {
-        return `
-          <header class="bg-rose-700 text-white">
-            <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
-              <h1 class="text-xl font-extrabold">❌ تم رفض الطلب</h1>
-              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
-            </div>
-          </header>
-          <main class="max-w-lg mx-auto px-4 py-14 text-center">
-            <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
-              <div class="text-4xl">🚫</div>
-              <h2 class="text-xl font-extrabold">${esc(store.name)}</h2>
-              <p class="text-sm text-slate-600">تم رفض طلب انضمام هذا المتجر من قبل الإدارة.</p>
-            </div>
-          </main>
-        `;
+        return `<main class="max-w-lg mx-auto px-4 py-12 text-center"><div class="bg-[#F5E8E0] rounded-3xl p-6">لا يوجد متجر مرتبط بهذا الحساب. <button onclick="logout()" class="underline font-bold mr-2">خروج</button></div></main>`;
       }
 
       const storeItems = state.items.filter(i => String(i.store_id) === String(store.id));
@@ -951,45 +1037,42 @@
       const hasPending = activeOrders.some(o => o.status === 'pending');
 
       return `
-        <header class="bg-blue-700 text-white">
+        <header class="bg-[#221D1B] text-[#F5E8E0]">
           <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 class="text-xl font-extrabold">${esc(store.image || '🏪')} ${esc(store.name)}</h1>
-              <p class="text-xs text-blue-100">صلاحيات المتجر: فتح/إغلاق، نفاد الأصناف، وقبول الطلبات</p>
+              <h1 class="text-xl font-extrabold">${esc(store.image || '☕')} ${esc(store.name)}</h1>
+              <p class="text-xs text-[#D7C4B8]">بوابة المتجر — طلباتي</p>
             </div>
             <div class="flex items-center gap-2">
-              ${hasPending ? `<button onclick="muteRingerTemporarily()" class="bg-amber-400 text-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">${state.ringMuted ? '🔕 الرنة مكتومة' : '🔔 كتم الرنة'}</button>` : ''}
-              <button onclick="toggleStoreOpen('${store.id}', ${!store.is_open})"
-                class="px-4 py-2 rounded-xl text-sm font-extrabold ${store.is_open ? 'bg-emerald-500' : 'bg-rose-500'}">
-                ${store.is_open ? '🟢 مفتوح اليوم' : '🔴 مغلق اليوم'}
-              </button>
-              <button onclick="logout()" class="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-xl text-xs font-bold">خروج</button>
+              ${hasPending ? `<button onclick="muteRingerTemporarily()" class="bg-[#EAD6CA] text-[#221D1B] px-3 py-2 rounded-xl text-xs font-extrabold">${state.ringMuted ? '🔕 مكتومة' : '🔔 كتم الرنة'}</button>` : ''}
+              <button onclick="toggleStoreOpen('${store.id}', ${!store.is_open})" class="px-4 py-2 rounded-xl text-sm font-extrabold ${store.is_open ? 'bg-emerald-800 text-white' : 'bg-rose-900 text-white'}">${store.is_open ? 'مفتوح' : 'مغلق'}</button>
+              <button onclick="logout()" class="bg-white/15 px-3 py-2 rounded-xl text-xs font-bold">خروج</button>
             </div>
           </div>
         </header>
         <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <section class="bg-white rounded-2xl p-5 shadow-sm">
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5">
               <h2 class="text-lg font-extrabold mb-4">الطلبات النشطة (${activeOrders.length})</h2>
-              ${activeOrders.length === 0 ? `<p class="text-slate-400 text-sm py-6 text-center">لا توجد طلبات نشطة حالياً.</p>` : `
+              ${activeOrders.length === 0 ? `<p class="text-[#6B5C55] text-sm py-6 text-center">لا توجد طلبات نشطة حالياً.</p>` : `
                 <div class="space-y-3">
                   ${activeOrders.map(o => {
                     const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
                     return `
-                      <div class="border-2 ${o.status === 'pending' ? 'border-amber-300 bg-amber-50' : 'border-slate-100'} rounded-xl p-4">
+                      <div class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-2xl p-4">
                         <div class="flex justify-between items-start mb-3">
                           <div>
-                            <div class="font-extrabold text-lg">طلب ${esc(formatOrderCode(o.order_code))} ${o.status === 'pending' ? '<span class="text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full align-middle">جديد</span>' : ''}</div>
-                            <div class="text-xs text-slate-500">${fmtTime(o.created_at)}</div>
+                            <div class="font-extrabold text-lg">طلب ${esc(formatOrderCode(o.order_code))}</div>
+                            <div class="text-xs text-[#6B5C55]">${fmtTime(o.created_at)}</div>
                           </div>
                           <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
                         </div>
                         ${orderItemsHtml(o)}
                         ${orderCustomerHtml(o)}
                         <div class="flex flex-wrap gap-2">
-                          ${o.status === 'pending' ? `<button onclick="updateOrderStatus(${o.id}, 'preparing')" class="bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">قبول وبدء التحضير</button>` : ''}
-                          ${o.status === 'preparing' ? `<button onclick="updateOrderStatus(${o.id}, 'ready')" class="bg-purple-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">جاهز للتوصيل</button>` : ''}
-                          ${o.status === 'ready' ? `<button onclick="updateOrderStatus(${o.id}, 'picked_up')" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg">استلمه عامل التوصيل</button>` : ''}
+                          ${o.status === 'pending' ? `<button onclick="updateOrderStatus(${o.id}, 'preparing')" class="bg-[#221D1B] text-[#F5E8E0] text-xs font-bold px-3 py-1.5 rounded-lg">قبول وبدء التحضير</button>` : ''}
+                          ${o.status === 'preparing' ? `<button onclick="updateOrderStatus(${o.id}, 'ready')" class="bg-[#3A251D] text-[#F5E8E0] text-xs font-bold px-3 py-1.5 rounded-lg">جاهز للتوصيل</button>` : ''}
+                          ${o.status === 'ready' ? `<button onclick="updateOrderStatus(${o.id}, 'picked_up')" class="bg-emerald-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg">استلمه عامل التوصيل</button>` : ''}
                         </div>
                       </div>
                     `;
@@ -997,60 +1080,35 @@
                 </div>
               `}
             </section>
-            <section class="bg-white rounded-2xl p-5 shadow-sm">
-              <h2 class="text-lg font-extrabold mb-2">حالة الأصناف (متوفر / نفذ)</h2>
-              <p class="text-xs text-slate-500 mb-4">إضافة المنتجات والمطاعم وتعديل الأسعار تتم من الإدارة فقط.</p>
-              ${storeItems.length === 0 ? `<p class="text-slate-400 text-sm py-6 text-center">لم تقم الإدارة بإضافة أصناف لهذا المتجر بعد.</p>` : `
-                <div class="space-y-2">
-                  ${storeItems.map(item => `
-                    <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
-                      <div class="flex items-center gap-3">
-                        ${itemThumb(item, 'w-11 h-11')}
-                        <div>
-                          <span class="font-bold text-sm block">${esc(item.name)}</span>
-                          <span class="text-xs text-emerald-700 font-bold">${esc(item.price)} ₪</span>
-                        </div>
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5">
+              <h2 class="text-lg font-extrabold mb-3">حالة الأصناف</h2>
+              <div class="space-y-2">
+                ${storeItems.map(item => `
+                  <div class="flex items-center justify-between bg-[#FAF3EE] p-3 rounded-xl">
+                    <div class="flex items-center gap-3">
+                      ${itemThumb(item, 'w-11 h-11')}
+                      <div>
+                        <span class="font-bold text-sm block">${esc(item.name)}</span>
+                        <span class="text-xs text-[#6B5C55] font-bold">${esc(item.price)} ₪</span>
                       </div>
-                      <button onclick="toggleItemAvail('${item.id}', ${!item.available})"
-                        class="px-4 py-1.5 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
-                        ${item.available ? 'متوفر (نفذ)' : 'نفذ (توفير)'}
-                      </button>
                     </div>
-                  `).join('')}
-                </div>
-              `}
+                    <button onclick="toggleItemAvail('${item.id}', ${!item.available})" class="px-3 py-1.5 rounded-lg text-xs font-bold ${item.available ? 'bg-[#221D1B] text-[#F5E8E0]' : 'bg-rose-900 text-white'}">${item.available ? 'متوفر' : 'نفذ'}</button>
+                  </div>
+                `).join('')}
+              </div>
             </section>
           </div>
-
-          <section class="bg-white rounded-2xl p-5 shadow-sm overflow-x-auto">
+          <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 overflow-x-auto">
             <h2 class="text-lg font-extrabold mb-3">سجل الطلبات (${storeOrders.length})</h2>
-            ${storeOrders.length === 0 ? `<p class="text-slate-400 text-sm py-4 text-center">لا توجد طلبات مسجلة في السجل بعد.</p>` : `
-              <table class="w-full text-sm text-right">
-                <thead class="border-b text-slate-500">
-                  <tr>
-                    <th class="py-2">رقم الطلب</th>
-                    <th>الوقت</th>
-                    <th>الزبون</th>
-                    <th>الإجمالي</th>
-                    <th>الحالة</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${storeOrders.map(o => {
-                    const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
-                    return `
-                      <tr class="border-b">
-                        <td class="py-2.5 font-extrabold">${esc(formatOrderCode(o.order_code))}</td>
-                        <td class="text-xs text-slate-500">${fmtTime(o.created_at)}</td>
-                        <td>${esc(o.customer_name)}</td>
-                        <td class="font-bold text-emerald-700">${esc(o.customer_total)} ₪</td>
-                        <td><span class="${st.cls} px-2.5 py-0.5 rounded-full text-xs font-bold">${st.text}</span></td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            `}
+            <table class="w-full text-sm text-right">
+              <thead class="border-b border-[#D4BEB2] text-[#6B5C55]"><tr><th class="py-2">الرقم</th><th>الوقت</th><th>الزبون</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+              <tbody>
+                ${storeOrders.map(o => {
+                  const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
+                  return `<tr class="border-b border-[#EBDAD0]"><td class="py-2.5 font-extrabold">${esc(formatOrderCode(o.order_code))}</td><td class="text-xs text-[#6B5C55]">${fmtTime(o.created_at)}</td><td>${esc(o.customer_name)}</td><td class="font-bold">${esc(o.customer_total)} ₪</td><td><span class="${st.cls} px-2.5 py-0.5 rounded-full text-xs font-bold">${st.text}</span></td></tr>`;
+                }).join('')}
+              </tbody>
+            </table>
           </section>
         </main>
       `;
@@ -1060,90 +1118,32 @@
     function renderDriver() {
       if (!state.session) {
         return `
-          <header class="bg-indigo-700 text-white">
+          <header class="bg-[#221D1B] text-[#F5E8E0]">
             <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-              <h1 class="text-xl font-extrabold">🛵 بوابة عوامل التوصيل</h1>
+              ${brandLogoHtml(true)}
               <div class="flex gap-2 text-xs font-bold">
-                <button onclick="state.driverAuthMode='login'; render();" class="px-3 py-1.5 rounded-lg ${state.driverAuthMode==='login'?'bg-white text-indigo-700':'bg-indigo-800'}">تسجيل دخول</button>
-                <button onclick="state.driverAuthMode='signup'; render();" class="px-3 py-1.5 rounded-lg ${state.driverAuthMode==='signup'?'bg-white text-indigo-700':'bg-indigo-800'}">تسجيل حساب مندوب</button>
+                <button onclick="state.driverAuthMode='login'; render();" class="px-3 py-1.5 rounded-lg ${state.driverAuthMode==='login'?'bg-[#EAD6CA] text-[#221D1B]':'bg-white/10'}">دخول</button>
+                <button onclick="state.driverAuthMode='signup'; render();" class="px-3 py-1.5 rounded-lg ${state.driverAuthMode==='signup'?'bg-[#EAD6CA] text-[#221D1B]':'bg-white/10'}">تسجيل</button>
               </div>
             </div>
           </header>
           <main class="max-w-md mx-auto px-4 py-10">
-            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-3">
+            <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-6 space-y-3">
               ${state.driverAuthMode === 'signup' ? `
                 <h2 class="text-lg font-extrabold">تسجيل حساب عامل توصيل</h2>
-                <input id="drv-name" type="text" placeholder="الاسم الكامل" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="drv-phone" type="tel" placeholder="رقم الجوال" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="drv-city" type="text" placeholder="المدينة / المنطقة" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <select id="drv-vehicle" class="w-full border rounded-xl px-3 py-2.5 text-sm">
-                  <option value="دراجة نارية">دراجة نارية</option>
-                  <option value="سيارة">سيارة</option>
-                  <option value="دراجة هوائية">دراجة هوائية</option>
-                </select>
-                <input id="drv-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="drv-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <button onclick="registerDriver()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold">إرسال طلب التسجيل</button>
+                <input id="drv-name" type="text" placeholder="الاسم الكامل" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <input id="drv-phone" type="tel" placeholder="رقم الجوال" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <input id="drv-city" type="text" placeholder="المدينة" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <select id="drv-vehicle" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm"><option value="دراجة نارية">دراجة نارية</option><option value="سيارة">سيارة</option></select>
+                <input id="drv-email" type="email" placeholder="البريد الإلكتروني" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <input id="drv-password" type="password" placeholder="كلمة المرور" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="registerDriver()" class="w-full bg-[#221D1B] text-[#F5E8E0] py-2.5 rounded-xl text-sm font-bold">إرسال الطلب</button>
               ` : `
                 <h2 class="text-lg font-extrabold">دخول عامل التوصيل</h2>
-                <input id="driver-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <input id="driver-login-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-                <button onclick="loginWithEmail('driver-login-email', 'driver-login-password')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold">دخول</button>
+                <input id="driver-login-email" type="email" placeholder="البريد الإلكتروني" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <input id="driver-login-password" type="password" placeholder="كلمة المرور" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+                <button onclick="loginWithEmail('driver-login-email', 'driver-login-password')" class="w-full bg-[#221D1B] text-[#F5E8E0] py-2.5 rounded-xl text-sm font-bold">دخول</button>
               `}
-            </div>
-          </main>
-        `;
-      }
-
-      const user = state.session.user;
-      const email = (user.email || '').toLowerCase();
-      const driver = state.drivers.find(d => d.user_id === user.id || (d.email || '').toLowerCase() === email);
-
-      if (!driver) {
-        return `
-          <header class="bg-indigo-700 text-white">
-            <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
-              <h1 class="text-xl font-extrabold">🛵 صفحة عامل التوصيل</h1>
-              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
-            </div>
-          </header>
-          <main class="max-w-lg mx-auto px-4 py-12 text-center">
-            <div class="bg-white rounded-2xl p-6 shadow-sm">هذا الحساب غير مسجل كعامل توصيل.</div>
-          </main>
-        `;
-      }
-
-      if (driver.approval_status === 'pending') {
-        return `
-          <header class="bg-amber-600 text-white">
-            <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
-              <h1 class="text-xl font-extrabold">⏳ طلبك بانتظار قبول الإدارة</h1>
-              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
-            </div>
-          </header>
-          <main class="max-w-lg mx-auto px-4 py-14 text-center">
-            <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
-              <div class="text-4xl">⏳</div>
-              <h2 class="text-xl font-extrabold">${esc(driver.full_name)}</h2>
-              <p class="text-sm text-slate-600">${esc(driver.phone)} • ${esc(driver.vehicle_type)} • ${esc(driver.city || '-')}</p>
-            </div>
-          </main>
-        `;
-      }
-
-      if (driver.approval_status === 'rejected') {
-        return `
-          <header class="bg-rose-700 text-white">
-            <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
-              <h1 class="text-xl font-extrabold">❌ تم رفض الطلب</h1>
-              <button onclick="logout()" class="bg-white/20 px-3 py-1.5 rounded-xl text-xs font-bold">خروج</button>
-            </div>
-          </header>
-          <main class="max-w-lg mx-auto px-4 py-14 text-center">
-            <div class="bg-white rounded-2xl p-8 shadow-sm space-y-2">
-              <div class="text-4xl">🚫</div>
-              <h2 class="text-xl font-extrabold">${esc(driver.full_name)}</h2>
-              <p class="text-sm text-slate-600">نأسف، تم رفض طلب تسجيلك من قبل الإدارة.</p>
             </div>
           </main>
         `;
@@ -1153,34 +1153,31 @@
       const hasReady = activeOrders.some(o => ['ready', 'picked_up'].includes(o.status));
 
       return `
-        <header class="bg-indigo-700 text-white">
+        <header class="bg-[#221D1B] text-[#F5E8E0]">
           <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between gap-2">
-            <div>
-              <h1 class="text-xl font-extrabold">🛵 ${esc(driver.full_name)}</h1>
-              <p class="text-xs text-indigo-100">${esc(driver.vehicle_type)} • ${esc(driver.city || '')}</p>
-            </div>
+            ${brandLogoHtml(true)}
             <div class="flex items-center gap-2">
-              ${hasReady ? `<button onclick="muteRingerTemporarily()" class="bg-amber-400 text-slate-900 px-3 py-2 rounded-xl text-xs font-extrabold">${state.ringMuted ? '🔕 الرنة مكتومة' : '🔔 كتم الرنة'}</button>` : ''}
-              <button onclick="logout()" class="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-xl text-xs font-bold">خروج</button>
+              ${hasReady ? `<button onclick="muteRingerTemporarily()" class="bg-[#EAD6CA] text-[#221D1B] px-3 py-2 rounded-xl text-xs font-extrabold">${state.ringMuted ? '🔕 مكتومة' : '🔔 كتم الرنة'}</button>` : ''}
+              <button onclick="logout()" class="bg-white/15 px-3 py-2 rounded-xl text-xs font-bold">خروج</button>
             </div>
           </div>
         </header>
         <main class="max-w-5xl mx-auto px-4 py-6 space-y-4">
-          ${activeOrders.length === 0 ? `<div class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm">لا توجد طلبات توصيل حالياً.</div>` : activeOrders.map(o => {
+          ${activeOrders.length === 0 ? `<div class="bg-[#F5E8E0] rounded-3xl p-10 text-center text-[#6B5C55]">لا توجد طلبات توصيل حالياً.</div>` : activeOrders.map(o => {
             const st = STATUS_LABELS[o.status] || STATUS_LABELS.pending;
             return `
-              <div class="bg-white rounded-2xl p-5 shadow-sm ${['ready', 'picked_up'].includes(o.status) ? 'ring-2 ring-purple-400' : ''}">
+              <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5">
                 <div class="flex justify-between items-center mb-3">
                   <h3 class="font-extrabold text-lg">طلب ${esc(formatOrderCode(o.order_code))}</h3>
                   <span class="px-3 py-1 rounded-full text-xs font-bold ${st.cls}">${st.text}</span>
                 </div>
-                <div class="text-sm text-slate-700 space-y-2 mb-4">
+                <div class="text-sm space-y-1.5 mb-4">
                   <div>👤 الاسم: <strong>${esc(o.customer_name)}</strong></div>
                   <div>📍 العنوان: <strong>${esc(orderAddress(o))}</strong></div>
                 </div>
-                <div class="bg-slate-50 p-3 rounded-xl flex justify-end gap-2">
-                  ${['ready', 'picked_up'].includes(o.status) ? `<button onclick="updateOrderStatus(${o.id}, 'delivering')" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold">استقبال وبدء التوصيل</button>` : ''}
-                  ${o.status === 'delivering' ? `<button onclick="updateOrderStatus(${o.id}, 'delivered')" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold">تم التسليم</button>` : ''}
+                <div class="flex justify-end gap-2">
+                  ${['ready', 'picked_up'].includes(o.status) ? `<button onclick="updateOrderStatus(${o.id}, 'delivering')" class="bg-[#221D1B] text-[#F5E8E0] px-4 py-2 rounded-xl text-xs font-bold">استقبال وبدء التوصيل</button>` : ''}
+                  ${o.status === 'delivering' ? `<button onclick="updateOrderStatus(${o.id}, 'delivered')" class="bg-emerald-900 text-white px-4 py-2 rounded-xl text-xs font-bold">تم التسليم</button>` : ''}
                 </div>
               </div>
             `;
@@ -1189,99 +1186,64 @@
       `;
     }
 
-    // ============== 4. لوحة الإدارة الكاملة ==============
+    // ============== 4. لوحة الإدارة ==============
     async function saveAdminStore() {
       if (state.adminBusy) return;
       const name = document.getElementById('adm-store-name')?.value.trim() || '';
       const category = document.getElementById('adm-store-cat')?.value.trim() || '';
-      const image = document.getElementById('adm-store-img')?.value.trim() || '🏪';
+      const image = document.getElementById('adm-store-img')?.value.trim() || '☕';
       const owner_email = (document.getElementById('adm-store-email')?.value || '').trim().toLowerCase();
       const profile_complete = Boolean(document.getElementById('adm-store-complete')?.checked);
       const is_open = Boolean(document.getElementById('adm-store-open')?.checked);
 
-      if (profile_complete && (!name || !category)) {
-        return showToast('أدخل اسم المتجر والتصنيف أو اتركه غير مكتمل لـ SOON', 'bg-rose-600');
-      }
+      if (profile_complete && (!name || !category)) return showToast('أدخل اسم المتجر والتصنيف', 'bg-rose-800');
 
-      const slug = (name || 'soon-store')
-        .toLowerCase()
-        .replace(/[^a-z0-9\u0600-\u06ff]+/g, '-') + '-' + Math.floor(100 + Math.random() * 900);
-
+      const slug = (name || 'soon-store').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-') + '-' + Math.floor(100 + Math.random() * 900);
       state.adminBusy = true;
-      const { error } = await db.from('stores').insert({
-        name,
-        slug,
-        category,
-        image,
-        owner_email: owner_email || null,
-        profile_complete,
-        is_open: profile_complete ? is_open : false,
-        approval_status: 'approved'
-      });
+      const { error } = await db.from('stores').insert({ name, slug, category, image, owner_email: owner_email || null, profile_complete, is_open: profile_complete ? is_open : false, approval_status: 'approved' });
       state.adminBusy = false;
-
-      if (error) return showToast('تعذر حفظ المتجر: ' + error.message, 'bg-rose-600');
-      showToast(profile_complete ? 'تمت إضافة المتجر' : 'تمت إضافة المتجر بحالة SOON');
+      if (error) return showToast('تعذر حفظ المتجر: ' + error.message, 'bg-rose-800');
+      showToast('تم حفظ المتجر');
       await fetchAllData();
     }
 
     async function toggleStoreSoon(storeId, currentSoon) {
       if (state.adminBusy) return;
       state.adminBusy = true;
-      const nextComplete = currentSoon;
-      const { error } = await db.from('stores').update({
-        profile_complete: nextComplete,
-        is_open: nextComplete ? true : false
-      }).eq('id', storeId);
+      const { error } = await db.from('stores').update({ profile_complete: currentSoon, is_open: currentSoon }).eq('id', storeId);
       state.adminBusy = false;
-      if (error) return showToast(error.message, 'bg-rose-600');
+      if (error) return showToast(error.message, 'bg-rose-800');
       await fetchAllData();
     }
 
     async function deleteStore(storeId, storeName) {
-      if (state.adminBusy) return;
-      if (!confirm(`حذف المتجر "${storeName || 'غير مكتمل'}" نهائياً مع جميع أصنافه؟ لا يمكن التراجع.`)) return;
-
+      if (state.adminBusy || !confirm(`حذف المتجر "${storeName || 'غير مكتمل'}" نهائياً؟`)) return;
       state.adminBusy = true;
-      const { error: itemsErr } = await db.from('menu_items').delete().eq('store_id', storeId);
-      if (itemsErr) {
-        state.adminBusy = false;
-        return showToast('تعذر حذف أصناف المتجر: ' + itemsErr.message, 'bg-rose-600');
-      }
-
+      await db.from('menu_items').delete().eq('store_id', storeId);
       const { error } = await db.from('stores').delete().eq('id', storeId);
       state.adminBusy = false;
-      if (error) return showToast('تعذر حذف المتجر: ' + error.message, 'bg-rose-600');
-
-      if (String(selectedStoreId) === String(storeId)) selectedStoreId = null;
-      if (String(state.adminMenuStoreId) === String(storeId)) state.adminMenuStoreId = '';
-      showToast('تم حذف المتجر نهائياً');
+      if (error) return showToast('تعذر حذف المتجر: ' + error.message, 'bg-rose-800');
+      showToast('تم حذف المتجر');
       await fetchAllData();
     }
 
     async function deleteOrder(orderId, orderCode) {
-      if (state.adminBusy) return;
-      if (!confirm(`حذف الطلبية ${formatOrderCode(orderCode)} نهائياً من السجلات والواجهة؟`)) return;
-
+      if (state.adminBusy || !confirm(`حذف الطلبية ${formatOrderCode(orderCode)} نهائياً؟`)) return;
       state.adminBusy = true;
       const { error } = await db.from('orders').delete().eq('id', orderId);
       state.adminBusy = false;
-      if (error) return showToast('تعذر حذف الطلبية: ' + error.message, 'bg-rose-600');
-
-      showToast(`تم حذف الطلبية ${formatOrderCode(orderCode)}`);
+      if (error) return showToast('تعذر حذف الطلبية: ' + error.message, 'bg-rose-800');
+      showToast('تم حذف الطلبية');
       await fetchAllData();
     }
 
     async function deleteDriver(driverId, driverName) {
-      if (state.adminBusy) return;
-      if (!confirm(`حذف عامل التوصيل "${driverName}" نهائياً؟`)) return;
-
+      if (state.adminBusy || !confirm(`حذف عامل التوصيل "${driverName}" نهائياً؟`)) return;
       state.adminBusy = true;
       const { error } = await db.from('drivers').delete().eq('id', driverId);
       state.adminBusy = false;
-      if (error) return showToast('تعذر حذف السائق: ' + error.message, 'bg-rose-600');
-
-      showToast('تم حذف عامل التوصيل');
+      if (error) return showToast('تعذر حذف السائق: ' + error.message, 'bg-rose-800');
+      showToast('تم حذف السائق');
       await fetchAllData();
     }
 
@@ -1291,22 +1253,11 @@
       const name = document.getElementById('adm-item-name')?.value.trim();
       const price = Number(document.getElementById('adm-item-price')?.value);
       const image_url = document.getElementById('adm-item-img')?.value.trim() || null;
-
-      if (!store_id || !name || !Number.isFinite(price) || price < 0) {
-        return showToast('اختر المتجر وأدخل اسم الصنف وسعراً صحيحاً', 'bg-rose-600');
-      }
-
+      if (!store_id || !name || !Number.isFinite(price) || price < 0) return showToast('أكمل بيانات الصنف', 'bg-rose-800');
       state.adminBusy = true;
-      const { error } = await db.from('menu_items').insert({
-        store_id,
-        name,
-        price,
-        image_url,
-        available: true
-      });
+      const { error } = await db.from('menu_items').insert({ store_id, name, price, image_url, available: true });
       state.adminBusy = false;
-      if (error) return showToast('تعذر إضافة الصنف: ' + error.message, 'bg-rose-600');
-
+      if (error) return showToast('تعذر إضافة الصنف: ' + error.message, 'bg-rose-800');
       showToast('تمت إضافة الصنف');
       await fetchAllData();
     }
@@ -1315,28 +1266,21 @@
       if (state.adminBusy) return;
       const name = document.getElementById(`item-name-${itemId}`)?.value.trim();
       const price = Number(document.getElementById(`item-price-${itemId}`)?.value);
-      if (!name || !Number.isFinite(price) || price < 0) {
-        return showToast('أدخل اسماً وسعراً صحيحاً', 'bg-rose-600');
-      }
-
+      if (!name || !Number.isFinite(price) || price < 0) return showToast('أدخل اسماً وسعراً صحيحاً', 'bg-rose-800');
       state.adminBusy = true;
       const { error } = await db.from('menu_items').update({ name, price }).eq('id', itemId);
       state.adminBusy = false;
-      if (error) return showToast('تعذر التعديل: ' + error.message, 'bg-rose-600');
-
-      showToast('تم تحديث الصنف');
+      if (error) return showToast('تعذر التعديل: ' + error.message, 'bg-rose-800');
+      showToast('تم التحديث');
       await fetchAllData();
     }
 
     async function deleteAdminMenuItem(itemId, itemName) {
-      if (state.adminBusy) return;
-      if (!confirm(`حذف الصنف "${itemName}" نهائياً؟`)) return;
-
+      if (state.adminBusy || !confirm(`حذف الصنف "${itemName}" نهائياً؟`)) return;
       state.adminBusy = true;
       const { error } = await db.from('menu_items').delete().eq('id', itemId);
       state.adminBusy = false;
-      if (error) return showToast('تعذر الحذف: ' + error.message, 'bg-rose-600');
-
+      if (error) return showToast('تعذر الحذف: ' + error.message, 'bg-rose-800');
       showToast('تم حذف الصنف');
       await fetchAllData();
     }
@@ -1346,8 +1290,8 @@
       state.adminBusy = true;
       const { error } = await db.from(table).update({ approval_status: status }).eq('id', id);
       state.adminBusy = false;
-      if (error) return showToast(error.message, 'bg-rose-600');
-      showToast('تم تحديث الحالة');
+      if (error) return showToast(error.message, 'bg-rose-800');
+      showToast('تم التحديث');
       await fetchAllData();
     }
 
@@ -1364,27 +1308,21 @@
       state.adminBusy = true;
       const { error } = await db.from('settings').update(payload).eq('id', 1);
       state.adminBusy = false;
-      if (error) return showToast('تعذر حفظ الإعدادات: ' + error.message, 'bg-rose-600');
-      showToast('تم حفظ إعدادات التوصيل والنقاط');
+      if (error) return showToast('تعذر حفظ الإعدادات: ' + error.message, 'bg-rose-800');
+      showToast('تم حفظ الإعدادات');
       await fetchAllData();
     }
 
     function renderAdmin() {
       if (!isAdminSession()) {
         return `
-          <header class="bg-slate-900 text-white">
-            <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-              <h1 class="text-xl font-extrabold">🛡️ لوحة الإدارة</h1>
-              <a href="#/customer" class="text-xs underline">العودة للزبون</a>
-            </div>
-          </header>
+          <header class="bg-[#221D1B] text-[#F5E8E0]"><div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">${brandLogoHtml(true)}<a href="#/customer" class="text-xs underline">العودة للزبون</a></div></header>
           <main class="max-w-md mx-auto px-4 py-12">
-            <div class="bg-white rounded-2xl p-6 shadow-sm space-y-3">
+            <div class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-6 space-y-3">
               <h2 class="text-lg font-extrabold">دخول المدير (${esc(ADMIN_EMAIL)})</h2>
-              <input id="admin-email" type="email" value="${esc(ADMIN_EMAIL)}" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-              <input id="admin-password" type="password" placeholder="كلمة المرور" class="w-full border rounded-xl px-3 py-2.5 text-sm" />
-              <button onclick="loginWithEmail('admin-email', 'admin-password')" class="w-full bg-slate-900 text-white py-2.5 rounded-xl text-sm font-bold">دخول الإدارة</button>
-              ${state.session ? `<button onclick="logout()" class="w-full bg-rose-50 text-rose-700 py-2 rounded-xl text-xs font-bold">خروج من الحساب الحالي (${esc(state.session.user.email)})</button>` : ''}
+              <input id="admin-email" type="email" value="${esc(ADMIN_EMAIL)}" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+              <input id="admin-password" type="password" placeholder="كلمة المرور" class="w-full border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2.5 text-sm" />
+              <button onclick="loginWithEmail('admin-email', 'admin-password')" class="w-full bg-[#221D1B] text-[#F5E8E0] py-2.5 rounded-xl text-sm font-bold">دخول الإدارة</button>
             </div>
           </main>
         `;
@@ -1402,79 +1340,46 @@
       const filteredOrders = state.orders.filter(o => {
         if (state.orderStatusFilter !== 'all' && o.status !== state.orderStatusFilter) return false;
         if (!q) return true;
-        return String(o.order_code || '').toLowerCase().includes(q)
-          || String(o.customer_name || '').toLowerCase().includes(q)
-          || String(o.store_name || '').toLowerCase().includes(q)
-          || String(orderPhone(o) || '').toLowerCase().includes(q);
+        return String(o.order_code || '').toLowerCase().includes(q) || String(o.customer_name || '').toLowerCase().includes(q) || String(o.store_name || '').toLowerCase().includes(q);
       });
 
-      const filteredItems = state.adminMenuStoreId
-        ? state.items.filter(i => String(i.store_id) === String(state.adminMenuStoreId))
-        : state.items;
+      const filteredItems = state.adminMenuStoreId ? state.items.filter(i => String(i.store_id) === String(state.adminMenuStoreId)) : state.items;
 
       return `
-        <header class="bg-slate-900 text-white">
+        <header class="bg-[#221D1B] text-[#F5E8E0]">
           <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 class="text-xl font-extrabold">🛡️ لوحة الإدارة الكاملة — وصلها إكسبرس</h1>
-              <p class="text-xs text-slate-300">${esc(ADMIN_EMAIL)}</p>
-            </div>
-            <button onclick="logout()" class="bg-white/15 hover:bg-white/25 px-3 py-2 rounded-xl text-xs font-bold">خروج</button>
+            ${brandLogoHtml(true)}
+            <button onclick="logout()" class="bg-white/15 px-3 py-2 rounded-xl text-xs font-bold">خروج</button>
           </div>
           <div class="max-w-6xl mx-auto px-4 pb-3 flex flex-wrap gap-2">
-            ${tabs.map(t => `
-              <button onclick="state.adminTab='${t.id}'; render();"
-                class="px-4 py-2 rounded-xl text-xs font-extrabold ${state.adminTab === t.id ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'}">
-                ${t.label}
-              </button>
-            `).join('')}
+            ${tabs.map(t => `<button onclick="state.adminTab='${t.id}'; render();" class="px-4 py-2 rounded-xl text-xs font-extrabold ${state.adminTab === t.id ? 'bg-[#EAD6CA] text-[#221D1B]' : 'bg-white/10 text-[#F5E8E0]'}">${t.label}</button>`).join('')}
           </div>
         </header>
 
         <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
           ${state.adminTab === 'stores' ? `
-            <section class="bg-white rounded-2xl p-5 shadow-sm space-y-3">
-              <h2 class="text-lg font-extrabold">إضافة متجر (يدعم الظهور كـ SOON قبل اكتمال البيانات)</h2>
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 space-y-3">
+              <h2 class="text-lg font-extrabold">إضافة متجر (يدعم SOON)</h2>
               <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <input id="adm-store-name" type="text" placeholder="اسم المتجر (اختياري لـ SOON)" class="border rounded-xl px-3 py-2 text-sm" />
-                <input id="adm-store-cat" type="text" placeholder="التصنيف (اختياري لـ SOON)" class="border rounded-xl px-3 py-2 text-sm" />
-                <input id="adm-store-img" type="text" value="🏪" class="border rounded-xl px-3 py-2 text-sm" />
-                <input id="adm-store-email" type="email" placeholder="بريد المالك (اختياري)" class="border rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-store-name" type="text" placeholder="اسم المتجر" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-store-cat" type="text" placeholder="التصنيف" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-store-img" type="text" value="☕" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-store-email" type="email" placeholder="بريد المالك" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
               </div>
               <div class="flex flex-wrap items-center gap-5 text-sm">
-                <label class="flex items-center gap-2 font-bold">
-                  <input id="adm-store-complete" type="checkbox" /> البيانات مكتملة (إذا تركته غير مؤشّر يظهر SOON)
-                </label>
-                <label class="flex items-center gap-2 font-bold">
-                  <input id="adm-store-open" type="checkbox" /> مفتوح
-                </label>
-                <button onclick="saveAdminStore()" class="bg-emerald-600 text-white px-5 py-2 rounded-xl font-extrabold">حفظ المتجر</button>
+                <label class="flex items-center gap-2 font-bold"><input id="adm-store-complete" type="checkbox" /> مكتمل</label>
+                <label class="flex items-center gap-2 font-bold"><input id="adm-store-open" type="checkbox" /> مفتوح</label>
+                <button onclick="saveAdminStore()" class="bg-[#221D1B] text-[#F5E8E0] px-5 py-2 rounded-xl font-extrabold">حفظ المتجر</button>
               </div>
             </section>
-
-            <section class="bg-white rounded-2xl p-5 shadow-sm overflow-x-auto">
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 overflow-x-auto">
               <table class="w-full text-sm text-right">
-                <thead class="border-b text-slate-500">
-                  <tr><th class="py-2">المتجر</th><th>التصنيف</th><th>الحالة</th><th>الاعتماد</th><th>إجراءات</th></tr>
-                </thead>
+                <thead class="border-b border-[#D4BEB2] text-[#6B5C55]"><tr><th class="py-2">المتجر</th><th>التصنيف</th><th>الحالة</th><th>الاعتماد</th><th>إجراءات</th></tr></thead>
                 <tbody>
                   ${state.stores.map(s => {
                     const soon = isStoreSoon(s);
                     const ap = APPROVAL_LABELS[s.approval_status || 'approved'] || APPROVAL_LABELS.approved;
-                    return `
-                      <tr class="border-b">
-                        <td class="py-2.5 font-bold">${esc(s.image || '🏪')} ${esc(s.name || 'غير مكتمل')}</td>
-                        <td>${esc(s.category || '-')}</td>
-                        <td>${soon ? '<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-xs font-bold">SOON</span>' : (s.is_open ? 'مفتوح' : 'مغلق')}</td>
-                        <td><span class="${ap.cls} px-2 py-0.5 rounded-full text-xs font-bold">${ap.text}</span></td>
-                        <td class="py-2 flex flex-wrap gap-1">
-                          <button onclick="toggleStoreSoon('${s.id}', ${soon})" class="bg-slate-100 px-2.5 py-1 rounded-lg text-xs font-bold">${soon ? 'تفعيل كمكتمل' : 'تحويل لـ SOON'}</button>
-                          <button onclick="setApproval('stores', '${s.id}', 'approved')" class="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">قبول</button>
-                          <button onclick="setApproval('stores', '${s.id}', 'rejected')" class="bg-amber-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">رفض</button>
-                          <button onclick="deleteStore('${s.id}', '${esc(s.name || '')}')" class="bg-rose-700 hover:bg-rose-800 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف المتجر</button>
-                        </td>
-                      </tr>
-                    `;
+                    return `<tr class="border-b border-[#EBDAD0]"><td class="py-2.5 font-bold">${esc(s.image || '☕')} ${esc(s.name || 'غير مكتمل')}</td><td>${esc(s.category || '-')}</td><td>${soon ? 'SOON' : (s.is_open ? 'مفتوح' : 'مغلق')}</td><td><span class="${ap.cls} px-2 py-0.5 rounded-full text-xs font-bold">${ap.text}</span></td><td class="py-2 flex flex-wrap gap-1"><button onclick="toggleStoreSoon('${s.id}', ${soon})" class="bg-[#EAD6CA] px-2.5 py-1 rounded-lg text-xs font-bold">${soon ? 'تفعيل' : 'SOON'}</button><button onclick="setApproval('stores', '${s.id}', 'approved')" class="bg-emerald-900 text-white px-2.5 py-1 rounded-lg text-xs font-bold">قبول</button><button onclick="setApproval('stores', '${s.id}', 'rejected')" class="bg-amber-700 text-white px-2.5 py-1 rounded-lg text-xs font-bold">رفض</button><button onclick="deleteStore('${s.id}', '${esc(s.name || '')}')" class="bg-rose-900 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button></td></tr>`;
                   }).join('')}
                 </tbody>
               </table>
@@ -1482,51 +1387,27 @@
           ` : ''}
 
           ${state.adminTab === 'menu' ? `
-            <section class="bg-white rounded-2xl p-5 shadow-sm space-y-3">
-              <h2 class="text-lg font-extrabold">إضافة صنف جديد</h2>
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 space-y-3">
+              <h2 class="text-lg font-extrabold">إضافة صنف</h2>
               <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <select id="adm-item-store" class="border rounded-xl px-3 py-2 text-sm">
-                  <option value="">اختر المتجر</option>
-                  ${state.stores.map(s => `<option value="${s.id}">${esc(s.name || 'متجر')}</option>`).join('')}
-                </select>
-                <input id="adm-item-name" type="text" placeholder="اسم الصنف" class="border rounded-xl px-3 py-2 text-sm" />
-                <input id="adm-item-price" type="number" min="0" step="0.5" placeholder="السعر (₪)" class="border rounded-xl px-3 py-2 text-sm" />
-                <input id="adm-item-img" type="url" placeholder="رابط صورة (اختياري)" class="border rounded-xl px-3 py-2 text-sm" />
+                <select id="adm-item-store" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm"><option value="">اختر المتجر</option>${state.stores.map(s => `<option value="${s.id}">${esc(s.name || 'متجر')}</option>`).join('')}</select>
+                <input id="adm-item-name" type="text" placeholder="اسم الصنف" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-item-price" type="number" min="0" step="0.5" placeholder="السعر (₪)" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
+                <input id="adm-item-img" type="url" placeholder="رابط صورة (اختياري)" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
               </div>
-              <button onclick="saveAdminMenuItem()" class="bg-emerald-600 text-white px-5 py-2 rounded-xl font-extrabold text-sm">إضافة الصنف</button>
+              <button onclick="saveAdminMenuItem()" class="bg-[#221D1B] text-[#F5E8E0] px-5 py-2 rounded-xl font-extrabold text-sm">إضافة الصنف</button>
             </section>
-
-            <section class="bg-white rounded-2xl p-5 shadow-sm space-y-3 overflow-x-auto">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-lg font-extrabold">قائمة الأصناف (${filteredItems.length})</h2>
-                <select onchange="state.adminMenuStoreId=this.value; render();" class="border rounded-xl px-3 py-2 text-sm">
-                  <option value="">كل المتاجر</option>
-                  ${state.stores.map(s => `<option value="${s.id}" ${String(state.adminMenuStoreId)===String(s.id)?'selected':''}>${esc(s.name || 'متجر')}</option>`).join('')}
-                </select>
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 space-y-3 overflow-x-auto">
+              <div class="flex justify-between items-center gap-2">
+                <h2 class="text-lg font-extrabold">الأصناف (${filteredItems.length})</h2>
+                <select onchange="state.adminMenuStoreId=this.value; render();" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm"><option value="">كل المتاجر</option>${state.stores.map(s => `<option value="${s.id}" ${String(state.adminMenuStoreId)===String(s.id)?'selected':''}>${esc(s.name || 'متجر')}</option>`).join('')}</select>
               </div>
               <table class="w-full text-sm text-right">
-                <thead class="border-b text-slate-500">
-                  <tr><th class="py-2">المتجر</th><th>الاسم</th><th>السعر (₪)</th><th>التوفر</th><th>إجراءات</th></tr>
-                </thead>
+                <thead class="border-b border-[#D4BEB2] text-[#6B5C55]"><tr><th class="py-2">المتجر</th><th>الاسم</th><th>السعر</th><th>التوفر</th><th>إجراءات</th></tr></thead>
                 <tbody>
                   ${filteredItems.map(item => {
                     const stName = state.stores.find(s => String(s.id) === String(item.store_id))?.name || '-';
-                    return `
-                      <tr class="border-b">
-                        <td class="py-2 text-xs font-bold text-slate-500">${esc(stName)}</td>
-                        <td class="py-2"><input id="item-name-${item.id}" type="text" value="${esc(item.name)}" class="border rounded-lg px-2 py-1 text-sm w-44" /></td>
-                        <td class="py-2"><input id="item-price-${item.id}" type="number" min="0" step="0.5" value="${esc(item.price)}" class="border rounded-lg px-2 py-1 text-sm w-24" /></td>
-                        <td class="py-2">
-                          <button onclick="toggleItemAvail('${item.id}', ${!item.available})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
-                            ${item.available ? 'متوفر' : 'نفذ'}
-                          </button>
-                        </td>
-                        <td class="py-2 flex gap-1">
-                          <button onclick="updateAdminMenuItem('${item.id}')" class="bg-blue-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حفظ</button>
-                          <button onclick="deleteAdminMenuItem('${item.id}', '${esc(item.name)}')" class="bg-rose-700 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button>
-                        </td>
-                      </tr>
-                    `;
+                    return `<tr class="border-b border-[#EBDAD0]"><td class="py-2 text-xs font-bold">${esc(stName)}</td><td><input id="item-name-${item.id}" type="text" value="${esc(item.name)}" class="border rounded-lg px-2 py-1 text-sm w-40 bg-[#FAF3EE]" /></td><td><input id="item-price-${item.id}" type="number" min="0" step="0.5" value="${esc(item.price)}" class="border rounded-lg px-2 py-1 text-sm w-20 bg-[#FAF3EE]" /></td><td><button onclick="toggleItemAvail('${item.id}', ${!item.available})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${item.available ? 'bg-emerald-900 text-white' : 'bg-rose-900 text-white'}">${item.available ? 'متوفر' : 'نفذ'}</button></td><td class="flex gap-1 py-2"><button onclick="updateAdminMenuItem('${item.id}')" class="bg-[#221D1B] text-[#F5E8E0] px-2.5 py-1 rounded-lg text-xs font-bold">حفظ</button><button onclick="deleteAdminMenuItem('${item.id}', '${esc(item.name)}')" class="bg-rose-900 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button></td></tr>`;
                   }).join('')}
                 </tbody>
               </table>
@@ -1534,66 +1415,31 @@
           ` : ''}
 
           ${state.adminTab === 'orders' ? `
-            <section class="bg-white rounded-2xl p-5 shadow-sm space-y-4 overflow-x-auto">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-lg font-extrabold">جميع الطلبات والسجلات (${filteredOrders.length})</h2>
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 space-y-4 overflow-x-auto">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h2 class="text-lg font-extrabold">الطلبات والسجلات (${filteredOrders.length})</h2>
                 <div class="flex flex-wrap gap-2">
-                  <input type="text" value="${esc(state.orderSearch)}" oninput="state.orderSearch=this.value; render();" placeholder="بحث برقم الطلب / الاسم / الجوال / المتجر" class="border rounded-xl px-3 py-2 text-sm w-64" />
-                  <select onchange="state.orderStatusFilter=this.value; render();" class="border rounded-xl px-3 py-2 text-sm">
-                    <option value="all" ${state.orderStatusFilter==='all'?'selected':''}>كل الحالات</option>
-                    ${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${state.orderStatusFilter===k?'selected':''}>${v.text}</option>`).join('')}
-                  </select>
+                  <input type="text" value="${esc(state.orderSearch)}" oninput="state.orderSearch=this.value; render();" placeholder="بحث..." class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm" />
+                  <select onchange="state.orderStatusFilter=this.value; render();" class="border border-[#D4BEB2] bg-[#FAF3EE] rounded-xl px-3 py-2 text-sm"><option value="all">كل الحالات</option>${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${state.orderStatusFilter===k?'selected':''}>${v.text}</option>`).join('')}</select>
                 </div>
               </div>
               <table class="w-full text-sm text-right">
-                <thead class="border-b text-slate-500">
-                  <tr><th class="py-2">الطلب</th><th>المتجر</th><th>الزبون</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr>
-                </thead>
+                <thead class="border-b border-[#D4BEB2] text-[#6B5C55]"><tr><th class="py-2">الطلب</th><th>المتجر</th><th>الزبون</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr></thead>
                 <tbody>
-                  ${filteredOrders.map(o => `
-                    <tr class="border-b">
-                      <td class="py-2.5 font-bold">${esc(formatOrderCode(o.order_code))}<div class="text-[11px] text-slate-400">${fmtTime(o.created_at)}</div></td>
-                      <td>${esc(o.store_name)}</td>
-                      <td>${esc(o.customer_name)} <div class="text-xs text-slate-400" dir="ltr">${esc(orderPhone(o))}</div></td>
-                      <td class="font-bold text-emerald-700">${esc(o.customer_total)} ₪</td>
-                      <td>
-                        <select onchange="updateOrderStatus(${o.id}, this.value)" class="border rounded-lg px-2 py-1 text-xs font-bold">
-                          ${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status===k?'selected':''}>${v.text}</option>`).join('')}
-                        </select>
-                      </td>
-                      <td class="py-2">
-                        <button onclick="deleteOrder(${o.id}, '${esc(o.order_code)}')" class="bg-rose-700 hover:bg-rose-800 text-white px-3 py-1 rounded-lg text-xs font-bold">حذف الطلبية</button>
-                      </td>
-                    </tr>
-                  `).join('')}
+                  ${filteredOrders.map(o => `<tr class="border-b border-[#EBDAD0]"><td class="py-2.5 font-bold">${esc(formatOrderCode(o.order_code))}</td><td>${esc(o.store_name)}</td><td>${esc(o.customer_name)}</td><td class="font-bold">${esc(o.customer_total)} ₪</td><td><select onchange="updateOrderStatus(${o.id}, this.value)" class="border rounded-lg px-2 py-1 text-xs font-bold bg-[#FAF3EE]">${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status===k?'selected':''}>${v.text}</option>`).join('')}</select></td><td><button onclick="deleteOrder(${o.id}, '${esc(o.order_code)}')" class="bg-rose-900 text-white px-3 py-1 rounded-lg text-xs font-bold">حذف</button></td></tr>`).join('')}
                 </tbody>
               </table>
             </section>
           ` : ''}
 
           ${state.adminTab === 'drivers' ? `
-            <section class="bg-white rounded-2xl p-5 shadow-sm overflow-x-auto">
-              <h2 class="text-lg font-extrabold mb-3">عمال التوصيل</h2>
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 overflow-x-auto">
               <table class="w-full text-sm text-right">
-                <thead class="border-b text-slate-500">
-                  <tr><th class="py-2">الاسم</th><th>الجوال</th><th>المركبة</th><th>الحالة</th><th>إجراءات</th></tr>
-                </thead>
+                <thead class="border-b border-[#D4BEB2] text-[#6B5C55]"><tr><th class="py-2">الاسم</th><th>الجوال</th><th>المركبة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
                 <tbody>
                   ${state.drivers.map(d => {
                     const ap = APPROVAL_LABELS[d.approval_status || 'pending'] || APPROVAL_LABELS.pending;
-                    return `
-                      <tr class="border-b">
-                        <td class="py-2.5 font-bold">${esc(d.full_name)}</td>
-                        <td dir="ltr">${esc(d.phone)}</td>
-                        <td>${esc(d.vehicle_type)}</td>
-                        <td><span class="${ap.cls} px-2 py-0.5 rounded-full text-xs font-bold">${ap.text}</span></td>
-                        <td class="py-2 flex gap-1">
-                          <button onclick="setApproval('drivers', '${d.id}', 'approved')" class="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">قبول</button>
-                          <button onclick="setApproval('drivers', '${d.id}', 'rejected')" class="bg-amber-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold">رفض</button>
-                          <button onclick="deleteDriver('${d.id}', '${esc(d.full_name)}')" class="bg-rose-700 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button>
-                        </td>
-                      </tr>
-                    `;
+                    return `<tr class="border-b border-[#EBDAD0]"><td class="py-2.5 font-bold">${esc(d.full_name)}</td><td dir="ltr">${esc(d.phone)}</td><td>${esc(d.vehicle_type)}</td><td><span class="${ap.cls} px-2 py-0.5 rounded-full text-xs font-bold">${ap.text}</span></td><td class="flex gap-1 py-2"><button onclick="setApproval('drivers', '${d.id}', 'approved')" class="bg-emerald-900 text-white px-2.5 py-1 rounded-lg text-xs font-bold">قبول</button><button onclick="setApproval('drivers', '${d.id}', 'rejected')" class="bg-amber-700 text-white px-2.5 py-1 rounded-lg text-xs font-bold">رفض</button><button onclick="deleteDriver('${d.id}', '${esc(d.full_name)}')" class="bg-rose-900 text-white px-2.5 py-1 rounded-lg text-xs font-bold">حذف</button></td></tr>`;
                   }).join('')}
                 </tbody>
               </table>
@@ -1601,43 +1447,27 @@
           ` : ''}
 
           ${state.adminTab === 'settings' ? `
-            <section class="bg-white rounded-2xl p-5 shadow-sm space-y-4 max-w-xl">
+            <section class="bg-[#F5E8E0] border border-[#D8C3B5] rounded-3xl p-5 space-y-4 max-w-xl">
               <h2 class="text-lg font-extrabold">إعدادات التوصيل ونظام النقاط</h2>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label class="text-xs font-bold text-slate-600">رسوم التوصيل الأساسية (₪)
-                  <input id="set-base-fee" type="number" value="${esc(state.settings.base_fee)}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm" />
-                </label>
-                <label class="text-xs font-bold text-slate-600">حد التوصيل المخفض (₪)
-                  <input id="set-threshold" type="number" value="${esc(state.settings.threshold)}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm" />
-                </label>
-                <label class="text-xs font-bold text-slate-600">الرسوم بعد الحد (₪)
-                  <input id="set-disc-fee" type="number" value="${esc(state.settings.discounted_fee)}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm" />
-                </label>
-                <label class="text-xs font-bold text-slate-600">الجهة الدافعة للتوصيل
-                  <select id="set-payer" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm">
-                    <option value="customer" ${state.settings.payer === 'customer' ? 'selected' : ''}>الزبون</option>
-                    <option value="store" ${state.settings.payer === 'store' ? 'selected' : ''}>المتجر</option>
-                  </select>
-                </label>
-                <label class="text-xs font-bold text-slate-600">عدد الطلبات للتوصيلة المجانية
-                  <input id="set-loyalty-threshold" type="number" min="1" value="${esc(state.settings.loyalty_threshold || 10)}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm" />
-                </label>
-                <label class="flex items-center gap-2 text-sm font-bold pt-5">
-                  <input id="set-loyalty-enabled" type="checkbox" ${state.settings.loyalty_enabled !== false ? 'checked' : ''} /> تفعيل نظام النقاط
-                </label>
+                <label class="text-xs font-bold">رسوم التوصيل الأساسية (₪)<input id="set-base-fee" type="number" value="${esc(state.settings.base_fee)}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm bg-[#FAF3EE]" /></label>
+                <label class="text-xs font-bold">حد التوصيل المخفض (₪)<input id="set-threshold" type="number" value="${esc(state.settings.threshold)}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm bg-[#FAF3EE]" /></label>
+                <label class="text-xs font-bold">الرسوم بعد الحد (₪)<input id="set-disc-fee" type="number" value="${esc(state.settings.discounted_fee)}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm bg-[#FAF3EE]" /></label>
+                <label class="text-xs font-bold">الجهة الدافعة<select id="set-payer" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm bg-[#FAF3EE]"><option value="customer" ${state.settings.payer==='customer'?'selected':''}>الزبون</option><option value="store" ${state.settings.payer==='store'?'selected':''}>المتجر</option></select></label>
+                <label class="text-xs font-bold">عدد الطلبات للتوصيلة المجانية<input id="set-loyalty-threshold" type="number" min="1" value="${esc(state.settings.loyalty_threshold || 10)}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm bg-[#FAF3EE]" /></label>
+                <label class="flex items-center gap-2 text-sm font-bold pt-5"><input id="set-loyalty-enabled" type="checkbox" ${state.settings.loyalty_enabled !== false ? 'checked' : ''} /> تفعيل نظام النقاط</label>
               </div>
-              <button onclick="saveSettings()" class="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-extrabold text-sm">حفظ الإعدادات</button>
+              <button onclick="saveSettings()" class="bg-[#221D1B] text-[#F5E8E0] px-5 py-2.5 rounded-xl font-extrabold text-sm">حفظ الإعدادات</button>
             </section>
           ` : ''}
         </main>
       `;
     }
 
-    // ============== التوجيه والتهيئة ==============
     function render() {
       const app = document.getElementById('app');
       if (state.loading) {
-        app.innerHTML = `<div class="max-w-md mx-auto py-24 text-center text-slate-400 font-bold">جاري تحميل البيانات...</div>`;
+        app.innerHTML = `<div class="max-w-md mx-auto py-24 text-center text-[#6B5C55] font-bold">جاري تحميل طلباتي...</div>`;
         return;
       }
       const { route, storeSlug } = getRouteInfo();
@@ -1647,15 +1477,8 @@
       else app.innerHTML = renderCustomer();
     }
 
-    window.addEventListener('hashchange', () => {
-      render();
-      syncAlertRinger();
-    });
-
-    (async function init() {
-      await fetchAllData();
-      subscribeRealtime();
-    })();
+    window.addEventListener('hashchange', () => { render(); syncAlertRinger(); });
+    (async function init() { await fetchAllData(); subscribeRealtime(); })();
   </script>
 </body>
 </html>
