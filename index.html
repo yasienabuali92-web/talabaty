@@ -1614,5 +1614,150 @@
     window.addEventListener('hashchange', () => { render(); syncAlertRinger(); });
     (async function init() { await fetchAllData(); subscribeRealtime(); })();
   </script>
+<script>
+/* تصميم طلباتي الجديد: ضعه بعد السكربت الأصلي مباشرة، قبل </body> */
+(() => {
+  // تبديل ألوان كل الصفحات (الزبون، المتجر، السائق، الإدارة)
+  const MAP = { '1B1817':'101413', EAD6CA:'E8F1EC', F5E8E0:'F6F8F7', '221D1B':'111614', '6B5C55':'66706B', '3A251D':'0B6B3A',
+    FAF3EE:'FFFFFF', D8C3B5:'E3EAE6', D4BEB2:'DCE5E0', D5BFAF:'E3EAE6', EBDAD0:'E9EFEC', DFC9BC:'DCE5E0',
+    '8B4A32':'0B6B3A', A45A3D:'0B6B3A', D7C4B8:'C5D3CB', E5D4C9:'C5D3CB' };
+  const paint = h => h
+    .replace(/bg-\[#221D1B\](?=[^"]*text-\[#F5E8E0\])/g, 'bg-[#0B6B3A]')
+    .replace(/#([0-9A-F]{6})/g, (m, c) => MAP[c] ? '#' + MAP[c] : m);
+
+  document.head.insertAdjacentHTML('beforeend', `<style>
+    body{background:#fff;color:#111614}
+    .wrap{max-width:72rem;margin:auto;padding-inline:1rem}
+    .btn{background:#0B6B3A;color:#fff;border-radius:999px;padding:.6rem 1.4rem;font-weight:800;font-size:.8rem}
+    .btn:disabled{background:#c9d1cd;cursor:not-allowed}
+    .soft{background:linear-gradient(105deg,#f7faf8 45%,#cfe3d8)}
+    .h2{font-size:1.5rem;font-weight:800;border-top:3px solid transparent;margin-bottom:1rem}
+    .h2::before{content:"";display:block;width:28px;height:3px;background:#0B6B3A;margin-bottom:.4rem}
+  </style>`);
+
+  window.goTo = id => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  window.pickCat = c => { state.customerSearch = c; render(); goTo('stores-section'); };
+  window.findStore = v => {
+    state.customerSearch = v; selectedStoreId = null; render();
+    const el = document.getElementById('q'); el.focus(); el.setSelectionRange(v.length, v.length);
+  };
+
+  const pic = (url, icon, cls) => url
+    ? `<img src="${esc(url)}" alt="" class="${cls} object-cover">`
+    : `<div class="${cls} flex items-center justify-center text-5xl bg-[#eef3f0]">${icon}</div>`;
+
+  const base = renderCustomer;
+  renderCustomer = function () {
+    const t = document.createElement('template');
+    t.innerHTML = base();
+    const get = s => t.content.querySelector(s)?.outerHTML || '';
+    const approved = state.stores.filter(s => (s.approval_status || 'approved') === 'approved');
+    const q = state.customerSearch.trim().toLowerCase();
+    const stores = approved.filter(s => !q || `${s.name} ${s.category}`.toLowerCase().includes(q));
+    const items = state.items.filter(i => i.available && approved.some(s => String(s.id) === String(i.store_id)));
+    const hero = items.find(i => i.image_url);
+    const count = cart.reduce((a, b) => a + b.qty, 0);
+    const inStore = selectedStoreId && !t.content.querySelector('#stores-section');
+    const s = state.settings;
+    const delivery = s.payer === 'store' ? 'التوصيل مجاني على الزبون'
+      : `التوصيل ${esc(s.base_fee)} ₪، و${esc(s.discounted_fee)} ₪ للطلبات من ${esc(s.threshold)} ₪`;
+
+    const header = `
+      <div class="bg-[#101413] text-white text-xs font-bold py-2">
+        <div class="wrap flex flex-wrap justify-between gap-2"><span>🚚 ${delivery}</span><span>💵 طلب سهل وسريع</span><span>🎧 دعم +970 / +972</span></div>
+      </div>
+      <header class="sticky top-0 z-30 bg-white border-b border-[#E3EAE6]">
+        <div class="wrap py-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="cursor-pointer" onclick="selectedStoreId=null;render()">${brandLogoHtml(false)}</div>
+          <nav class="hidden md:flex gap-6 text-sm font-bold">
+            <button class="text-[#0B6B3A] border-b-2 border-[#0B6B3A]" onclick="selectedStoreId=null;render()">الرئيسية</button>
+            <button onclick="goTo('stores-section')">المتاجر</button>
+            <button onclick="goTo('featured-section')">الأصناف</button>
+            <button onclick="goTo('orders-section')">طلباتي</button>
+          </nav>
+          <div class="flex items-center gap-3">
+            <input id="q" value="${esc(state.customerSearch)}" oninput="findStore(this.value)" placeholder="ابحث عن متجر..." class="bg-[#f2f4f3] rounded-full px-4 py-2 text-xs w-40 sm:w-56">
+            <button class="btn" onclick="document.getElementById('cart-modal').classList.remove('hidden')">🛒 ${count}</button>
+          </div>
+        </div>
+      </header>`;
+
+    if (inStore) return header + get('main') + get('#cart-modal');
+
+    const cats = [['مطعم','🍔'], ['متجر','🛍️'], ['حلويات','🍰'], ['سوبرماركت','🛒']];
+
+    return header + `
+      <main class="wrap py-5 space-y-10">
+        <section class="soft rounded-2xl p-6 md:p-10 grid md:grid-cols-2 gap-6 items-center">
+          <div class="space-y-4">
+            <h1 class="text-4xl md:text-5xl font-extrabold leading-tight">كل طلباتك<br><span class="text-[#0B6B3A]">بين يديك</span></h1>
+            <p class="text-sm">اطلب من المطاعم والمتاجر، ونوصلك لباب البيت.</p>
+            <div class="flex gap-3">
+              <button class="btn" onclick="goTo('stores-section')">اطلب الآن</button>
+              <button class="border border-[#111614] rounded-full px-5 text-xs font-extrabold" onclick="goTo('orders-section')">تتبع طلبك</button>
+            </div>
+          </div>
+          ${pic(hero?.image_url, '🛵', 'w-full h-64 md:h-72 rounded-2xl')}
+        </section>
+
+        <section>
+          <h2 class="h2">تسوق حسب القسم</h2>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            ${cats.map(([c, i]) => `<button onclick="pickCat('${c}')" class="bg-[#eef3f0] rounded-2xl p-5 text-center"><div class="text-6xl mb-3">${i}</div><div class="font-extrabold text-sm">${c}</div></button>`).join('')}
+          </div>
+        </section>
+
+        <section id="stores-section">
+          <div class="flex justify-between items-end"><h2 class="h2">المتاجر</h2>
+            ${q ? `<button class="text-xs font-bold mb-4" onclick="pickCat('')">عرض الكل</button>` : ''}</div>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            ${stores.map(st => { const soon = isStoreSoon(st); return `
+              <div ${soon ? '' : `onclick="selectedStoreId='${st.id}';render();scrollTo(0,0)"`} class="border border-[#E3EAE6] rounded-2xl p-4 flex items-center gap-3 ${soon ? 'opacity-60' : 'cursor-pointer'}">
+                <span class="text-3xl bg-[#eef3f0] rounded-xl p-2">${esc(st.image || '☕')}</span>
+                <div><div class="font-extrabold">${esc(st.name || 'متجر قيد التجهيز')}</div>
+                <div class="text-xs text-[#66706B]">${soon ? 'قريباً' : (st.is_open ? 'مفتوح' : 'مغلق')}</div></div>
+              </div>`; }).join('') || '<p class="text-sm text-[#66706B]">لا توجد متاجر مطابقة.</p>'}
+          </div>
+        </section>
+
+        <section id="featured-section">
+          <h2 class="h2">أصناف مختارة</h2>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            ${items.slice(0, 8).map(i => { const open = approved.find(x => String(x.id) === String(i.store_id))?.is_open; return `
+              <div class="border border-[#E3EAE6] rounded-2xl overflow-hidden shadow-sm flex flex-col">
+                ${pic(i.image_url, '🍽️', 'w-full h-40')}
+                <div class="p-3 flex-1 flex flex-col gap-2">
+                  <h3 class="font-bold text-sm">${esc(i.name)}</h3>
+                  <p class="font-extrabold">${esc(i.price)} ₪</p>
+                  <button class="btn w-full mt-auto" ${open ? '' : 'disabled'} onclick="addToCart('${i.store_id}','${i.id}')">${open ? '🛒 أضف للسلة' : 'المتجر مغلق'}</button>
+                </div>
+              </div>`; }).join('')}
+          </div>
+        </section>
+
+        ${s.loyalty_enabled !== false ? `
+          <section class="soft rounded-2xl p-8">
+            <h2 class="text-3xl font-extrabold">توصيلة <span class="text-[#0B6B3A]">مجانية</span></h2>
+            <p class="text-sm my-3">بعد كل ${esc(s.loyalty_threshold)} طلبات مكتملة.</p>
+            <button class="bg-[#111614] text-white rounded-full px-5 py-2 text-xs font-extrabold" onclick="goTo('stores-section')">ابدأ الطلب</button>
+          </section>` : ''}
+
+        ${get('#orders-section')}
+
+        <section class="bg-[#101413] text-white rounded-2xl p-6 flex flex-wrap justify-between items-center gap-4">
+          <div><h3 class="font-extrabold text-lg">انضم إلى طلباتي</h3><p class="text-xs text-[#C5D3CB]">سجّل متجرك أو اعمل معنا كعامل توصيل.</p></div>
+          <div class="flex gap-2"><a class="btn" href="#/store">سجّل متجرك</a><a class="btn" href="#/driver">عامل توصيل</a></div>
+        </section>
+      </main>` + get('#cart-modal');
+  };
+
+  for (const name of ['renderCustomer', 'renderStore', 'renderDriver', 'renderAdmin', 'brandLogoHtml', 'orderItemsHtml', 'orderCustomerHtml', 'itemThumb']) {
+    const fn = window[name];
+    window[name] = (...a) => paint(fn(...a));
+  }
+  const foot = document.querySelector('footer');
+  foot.outerHTML = paint(foot.outerHTML);
+})();
+</script>
 </body>
 </html>
