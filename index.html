@@ -1907,5 +1907,49 @@
   track();
 })();
 </script>
+<script>
+(() => {
+  document.head.insertAdjacentHTML('beforeend', '<style>#stores-section,#featured-section,#orders-section{scroll-margin-top:90px}</style>');
+  // أزرار الأعلى تعمل من أي مكان حتى من داخل صفحة المتجر
+  window.goTo = id => {
+    if (selectedStoreId) { selectedStoreId = null; render(); }
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!el.children.length) return showToast('لا توجد طلبات بعد');
+    window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 90);
+  };
+
+  const free = {};
+  loyaltyRewardEligible = phone => free[normalizePhone(phone)] === true;
+  const note = () => {
+    const input = document.getElementById('cust-phone');
+    if (!input) return;
+    let p = document.getElementById('free-note');
+    if (!p) { input.insertAdjacentHTML('afterend', '<p id="free-note" class="text-sm font-extrabold text-[#0B6B3A]"></p>'); p = document.getElementById('free-note'); }
+    const sub = cart.reduce((a, i) => a + i.price * i.qty, 0);
+    p.textContent = free[normalizePhone(input.value)] ? `🎉 توصيلتك مجانية! رسوم التوصيل 0 ₪ والإجمالي ${sub} ₪` : '';
+  };
+  document.addEventListener('input', async e => {
+    if (e.target.id !== 'cust-phone') return;
+    const phone = normalizePhone(e.target.value);
+    if (isValidCustomerPhone(phone)) {
+      const { data } = await db.rpc('loyalty_free', { p_phone: phone });
+      free[phone] = data === true;
+    }
+    note();
+  });
+
+  const plainRender = render;
+  render = () => {
+    plainRender();
+    note();
+    const n = Number(state.settings.loyalty_threshold) || 10;
+    document.querySelectorAll('#app p').forEach(p => {
+      if (p.textContent.includes('طلبات مكتملة')) p.textContent = `كل طلب رقم ${n} توصيله مجاني.`;
+    });
+  };
+  render();
+})();
+</script>
 </body>
 </html>
