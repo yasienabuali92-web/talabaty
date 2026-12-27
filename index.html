@@ -1759,5 +1759,125 @@
   foot.outerHTML = paint(foot.outerHTML);
 })();
 </script>
+<script>
+(() => {
+  let calls = [];
+  const IN = 'w-full border rounded-xl px-3 py-2 text-sm bg-white mb-2';
+  const BTN = 'bg-[#0B6B3A] text-white rounded-full px-4 py-2 text-xs font-extrabold';
+  const val = id => document.getElementById(id)?.value.trim() || '';
+  const findItem = id => state.items.find(i => String(i.id) === String(id));
+  const myStore = () => { const u = state.session?.user; return u && state.stores.find(s => s.owner_id === u.id || (s.owner_email || '').toLowerCase() === (u.email || '').toLowerCase()); };
+  const fail = e => showToast('تعذر الحفظ: ' + e.message, 'bg-rose-800');
+  window.closeBox = () => document.getElementById('xbox')?.remove();
+  const box = html => { closeBox(); document.body.insertAdjacentHTML('beforeend', `<div id="xbox" class="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4"><div class="bg-white rounded-3xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto"><button class="float-left text-2xl" onclick="closeBox()">×</button>${html}</div></div>`); };
+
+  window.customerCall = () => {
+    const drivers = state.drivers.filter(d => d.approval_status === 'approved');
+    box(`<h3 class="font-extrabold mb-3">التواصل مع عامل التوصيل</h3>
+      ${drivers.map(d => `<div class="flex justify-between items-center mb-2 text-sm"><b>${esc(d.full_name)}</b><span class="flex gap-1"><a class="${BTN}" href="tel:${esc(d.phone)}">اتصال</a><a class="${BTN}" target="_blank" href="https://wa.me/${esc(String(d.phone).replace(/\D/g, ''))}">واتساب</a></span></div>`).join('')}
+      <p class="text-xs my-3">أو أرسل طلب استدعاء:</p>
+      <input id="c-name" class="${IN}" placeholder="الاسم"><input id="c-phone" class="${IN}" placeholder="رقم الجوال"><input id="c-addr" class="${IN}" placeholder="العنوان"><input id="c-note" class="${IN}" placeholder="ملاحظة">
+      <button class="${BTN}" onclick="sendCall()">إرسال</button>`);
+  };
+  window.sendCall = async () => {
+    const row = { caller_type: 'customer', name: val('c-name'), phone: normalizePhone(val('c-phone')), address: val('c-addr'), note: val('c-note') };
+    if (!row.name || !row.address || !isValidCustomerPhone(row.phone)) return showToast('أدخل الاسم والعنوان ورقماً صحيحاً', 'bg-rose-800');
+    const { error } = await db.from('driver_calls').insert(row);
+    if (error) return fail(error);
+    closeBox(); showToast('تم إرسال الطلب لعمال التوصيل');
+  };
+  window.storeCall = async () => {
+    const s = myStore(); if (!s) return;
+    const note = prompt('ملاحظة للسائق (اختياري)', ''); if (note === null) return;
+    const { error } = await db.from('driver_calls').insert({ caller_type: 'store', name: s.name, note });
+    if (error) return fail(error);
+    showToast('تم استدعاء عامل التوصيل');
+  };
+  window.takeCall = async id => { const { error } = await db.from('driver_calls').update({ status: 'taken' }).eq('id', id); if (error) return fail(error); loadCalls(); };
+  async function loadCalls() {
+    const { data } = await db.from('driver_calls').select('*').eq('status', 'new').order('id', { ascending: false });
+    calls = data || []; render(); syncAlertRinger();
+  }
+
+  window.editItem = (id, storeId) => {
+    const i = findItem(id) || {};
+    box(`<h3 class="font-extrabold mb-3">${id ? 'تعديل المنتج' : 'منتج جديد'}</h3>
+      <input id="e-name" class="${IN}" placeholder="اسم المنتج" value="${esc(i.name)}"><input id="e-price" type="number" class="${IN}" placeholder="السعر" value="${esc(i.price)}">
+      <input id="e-ing" class="${IN}" placeholder="المكونات الرئيسية" value="${esc(i.ingredients)}">
+      <label class="text-xs font-bold">الإضافات: كل سطر «الاسم:السعر»</label><textarea id="e-ext" rows="5" class="${IN}" placeholder="مخلل:0">${esc((i.extras || []).map(x => x.n + ':' + x.p).join('\n'))}</textarea>
+      <input id="e-file" type="file" accept="image/*" class="${IN}"><button class="${BTN}" onclick="saveItem('${id || ''}','${storeId || i.store_id}')">حفظ</button>`);
+  };
+  window.saveItem = async (id, store_id) => {
+    const old = findItem(id)?.extras || [];
+    const extras = val('e-ext').split('\n').filter(l => l.trim()).map(l => { const [n, p] = l.split(':'); return { n: n.trim(), p: Math.max(0, Number(p) || 0), a: old.find(x => x.n === n.trim())?.a !== false }; });
+    const row = { name: val('e-name'), price: Number(val('e-price')), ingredients: val('e-ing'), extras };
+    if (!row.name || !(row.price >= 0) || !val('e-price')) return showToast('أدخل الاسم والسعر', 'bg-rose-800');
+    try {
+      const file = document.getElementById('e-file').files[0];
+      if (file) row.image_url = await uploadMenuImageFile(file);
+      const { error } = id ? await db.from('menu_items').update(row).eq('id', id) : await db.from('menu_items').insert({ ...row, store_id, available: true });
+      if (error) throw error;
+      closeBox(); showToast('تم الحفظ'); fetchAllData();
+    } catch (e) { fail(e); }
+  };
+  window.toggleExtra = async (id, n) => {
+    const extras = findItem(id).extras.map((x, k) => k === n ? { ...x, a: x.a === false } : x);
+    const { error } = await db.from('menu_items').update({ extras }).eq('id', id);
+    if (error) return fail(error);
+    fetchAllData();
+  };
+
+  const plainAdd = addToCart;
+  addToCart = (storeId, itemId) => {
+    const i = findItem(itemId);
+    if (!i?.available) return;
+    if (!(i.extras || []).some(x => x.a !== false)) return plainAdd(storeId, itemId);
+    box(`<h3 class="font-extrabold mb-1">${esc(i.name)}</h3><p class="text-xs mb-3">${esc(i.ingredients)}</p>
+      ${i.extras.map((x, k) => x.a === false ? `<p class="text-sm opacity-50 py-1">${esc(x.n)} (نافذ)</p>` : `<label class="flex gap-2 text-sm py-1"><input type="checkbox" class="xopt" value="${k}">${esc(x.n)}${x.p ? ` (+${x.p} ₪)` : ''}</label>`).join('')}
+      <button class="${BTN} mt-3" onclick="addWithExtras('${storeId}','${itemId}')">أضف للسلة</button>`);
+  };
+  window.addWithExtras = (storeId, itemId) => {
+    const i = findItem(itemId);
+    const picked = [...document.querySelectorAll('.xopt:checked')].map(c => i.extras[c.value]);
+    if (selectedStoreId && String(selectedStoreId) !== String(storeId)) cart = [];
+    selectedStoreId = storeId;
+    const name = i.name + (picked.length ? ' + ' + picked.map(x => x.n).join('، ') : '');
+    const id = i.id + '|' + name;
+    const line = cart.find(c => c.id === id);
+    if (line) line.qty++; else cart.push({ id, name, price: Number(i.price) + picked.reduce((a, x) => a + x.p, 0), qty: 1, image_url: i.image_url || '' });
+    closeBox(); showToast('تمت إضافة ' + name); render();
+  };
+
+  const itemRows = (items, toggles) => items.map(i => `<div class="border-b py-2"><div class="flex justify-between"><b class="text-sm">${esc(i.name)}</b><button class="${BTN}" onclick="editItem('${i.id}')">تعديل</button></div><p class="text-xs">${esc(i.ingredients)}</p>${toggles ? (i.extras || []).map((x, k) => `<button class="text-xs rounded-full px-3 py-1 m-1 text-white ${x.a === false ? 'bg-rose-900' : 'bg-emerald-900'}" onclick="toggleExtra('${i.id}',${k})">${esc(x.n)}: ${x.a === false ? 'نافذ' : 'متوفر'}</button>`).join('') : ''}</div>`).join('');
+
+  const plainRender = render;
+  render = () => {
+    plainRender();
+    if (state.loading) return;
+    const { route } = getRouteInfo(), app = document.getElementById('app'), main = app.querySelector('main');
+    if (route === 'customer') {
+      app.querySelectorAll('button[onclick^="addToCart("]').forEach(b => { const i = findItem(b.getAttribute('onclick').split("'")[3]); if (i?.ingredients) b.insertAdjacentHTML('beforebegin', `<p class="text-xs text-[#66706B] my-1">${esc(i.ingredients)}</p>`); });
+      app.insertAdjacentHTML('beforeend', `<button class="${BTN} fixed bottom-4 right-4 z-40 shadow-lg" onclick="customerCall()">🛵 عامل التوصيل</button>`);
+    }
+    if (!state.session || !main) return;
+    const s = myStore();
+    if (route === 'store' && s) {
+      main.insertAdjacentHTML('afterbegin', `<div class="flex gap-2"><button class="${BTN}" onclick="storeCall()">🛵 استدعاء عامل توصيل</button><button class="${BTN}" onclick="editItem('','${s.id}')">➕ إضافة منتج</button></div>`);
+      main.insertAdjacentHTML('beforeend', `<section class="border rounded-3xl p-5"><h2 class="font-extrabold">المكونات والإضافات</h2>${itemRows(state.items.filter(i => String(i.store_id) === String(s.id)), true)}</section>`);
+    }
+    if (route === 'admin' && isAdminSession() && state.adminTab === 'menu') main.insertAdjacentHTML('beforeend', `<section class="border rounded-3xl p-5"><h2 class="font-extrabold">المكونات والإضافات</h2>${itemRows(state.items, true)}</section>`);
+    if (route === 'driver' && calls.length) main.insertAdjacentHTML('afterbegin', calls.map(c => `<div class="border-2 border-[#0B6B3A] rounded-2xl p-4 text-sm"><b>استدعاء من ${c.caller_type === 'store' ? 'متجر' : 'زبون'}: ${esc(c.name)}</b><p>${esc(c.address)} ${esc(c.note)}</p>${c.phone ? `<a class="underline ml-3" href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : ''}<button class="${BTN}" onclick="takeCall(${c.id})">استلمت</button></div>`).join(''));
+  };
+
+  const plainRing = syncAlertRinger;
+  syncAlertRinger = () => {
+    if (getRouteInfo().route === 'driver' && state.session && calls.length && !state.ringMuted) { if (!ringTimer) { playRingTone(); ringTimer = setInterval(playRingTone, 2400); } }
+    else plainRing();
+  };
+
+  db.channel('driver-calls').on('postgres_changes', { event: '*', schema: 'public', table: 'driver_calls' }, () => { state.ringMuted = false; loadCalls(); }).subscribe();
+  db.auth.onAuthStateChange(() => setTimeout(loadCalls, 0));
+})();
+</script>
 </body>
 </html>
