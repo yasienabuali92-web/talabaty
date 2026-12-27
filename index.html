@@ -1879,5 +1879,33 @@
   db.auth.onAuthStateChange(() => setTimeout(loadCalls, 0));
 })();
 </script>
+<script>
+(() => {
+  // الزبون لا يقرأ جدول الطلبات مباشرة: يجلب طلباته المحفوظة فقط عبر track_orders
+  let tracked = [], last = '';
+  const merge = () => {
+    const have = new Set(state.orders.map(o => o.id));
+    state.orders = state.orders.concat(tracked.filter(o => !have.has(o.id)));
+  };
+  async function track() {
+    const codes = myOrderRecords().map(r => formatOrderCode(normalizeCodeKey(r.code)));
+    if (!codes.length) return;
+    const { data } = await db.rpc('track_orders', { codes: codes.concat(codes.map(normalizeCodeKey)).slice(0, 100) });
+    if (!data) return;
+    tracked = data;
+    const ids = new Set(data.map(o => o.id));
+    state.orders = state.orders.filter(o => !ids.has(o.id) || o.address);
+    merge();
+    const now = JSON.stringify(data.map(o => [o.id, o.status]));
+    const cartOpen = document.getElementById('cart-modal')?.classList.contains('hidden') === false;
+    if (now !== last && !cartOpen && getRouteInfo().route === 'customer') { last = now; render(); }
+  }
+  const plainFetch = fetchAllData;
+  fetchAllData = async () => { await plainFetch(); last = ''; await track(); };
+  db.auth.onAuthStateChange(event => { if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') { const id = state.session?.user?.id || ''; if (id !== window.lastUser) { window.lastUser = id; setTimeout(fetchAllData, 0); } } });
+  setInterval(() => { if (getRouteInfo().route === 'customer') track(); }, 15000);
+  track();
+})();
+</script>
 </body>
 </html>
