@@ -1951,5 +1951,88 @@
   render();
 })();
 </script>
+<script>
+(() => {
+  let areas = [], chosen = localStorage.getItem('wx_area') || '';
+  const BTN = 'rounded-full px-3 py-1 text-xs font-extrabold text-white';
+  const IN = 'border border-[#DCE5E0] rounded-xl px-3 py-2 text-sm bg-white w-full font-bold';
+
+  document.head.insertAdjacentHTML('beforeend', `<style>
+    body{background:linear-gradient(160deg,#eef8f2,#d9ece2 50%,#f6fbf8) fixed}
+    #bg3d{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;perspective:700px}
+    #bg3d i{position:absolute;border-radius:50%;background:radial-gradient(circle at 30% 28%,#fff,#7fc6a0 35%,#0b6b3a 75%,#06381f);box-shadow:0 30px 50px rgba(6,56,31,.3);opacity:.5;animation:float3d 14s ease-in-out infinite alternate}
+    #bg3d b{position:absolute;left:-50%;right:-50%;bottom:-10%;height:55%;transform:rotateX(62deg);background:linear-gradient(#0b6b3a26 2px,transparent 2px) 0 0/60px 60px,linear-gradient(90deg,#0b6b3a26 2px,transparent 2px) 0 0/60px 60px;-webkit-mask:linear-gradient(transparent,#000)}
+    @keyframes float3d{to{transform:translate3d(20px,-40px,0) scale(1.12)}}
+    @media (prefers-reduced-motion:reduce){#bg3d i{animation:none}}
+    #stores-section>.grid,#featured-section>.grid,#app main>div>.grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+    #stores-section>.grid>div,#featured-section>.grid>div,#app main>div>.grid>div{background:rgba(255,255,255,.94);box-shadow:0 14px 28px -14px rgba(6,56,31,.4);transition:transform .2s}
+    #featured-section>.grid>div:hover,#stores-section>.grid>div:hover{transform:translateY(-5px)}
+    #app main>section:not(.soft):not([class*="bg-"]){background:rgba(255,255,255,.75);border-radius:1.25rem;padding:1rem}
+    @media (max-width:640px){#stores-section>.grid,#featured-section>.grid,#app main>div>.grid{gap:.4rem!important}
+      #featured-section img,#app main>div>.grid img{height:6rem!important}
+      #featured-section .p-3,#app main>div>.grid>div{padding:.5rem!important}
+      #featured-section h3,#app main>div>.grid h3{font-size:.75rem!important}
+      #featured-section button,#app main>div>.grid button{padding:.4rem .2rem!important;font-size:.65rem!important}
+      #stores-section>.grid>div{flex-direction:column;text-align:center;padding:.5rem;font-size:.75rem}}
+  </style>`);
+  document.body.insertAdjacentHTML('afterbegin', '<div id="bg3d"><b></b><i style="width:190px;height:190px;top:12%;right:-60px"></i><i style="width:110px;height:110px;top:48%;left:-30px;animation-delay:-5s"></i><i style="width:70px;height:70px;top:74%;right:9%;animation-delay:-9s"></i><i style="width:45px;height:45px;top:20%;left:14%;animation-delay:-3s"></i></div>');
+
+  const active = () => areas.filter(a => a.active);
+  const options = () => '<option value="">اختر بلد التوصيل *</option>' + active().map(a => `<option ${a.name === chosen ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+  window.chooseArea = v => { chosen = v; localStorage.setItem('wx_area', v); document.querySelectorAll('.area-select').forEach(s => s.value = v); };
+  const select = () => `<select class="area-select ${IN}" onchange="chooseArea(this.value)">${options()}</select>`;
+
+  async function load() {
+    const { data } = await db.from('delivery_areas').select('*').order('id');
+    areas = data || [];
+    if (!active().some(a => a.name === chosen)) chosen = '';
+    render();
+  }
+  const done = async ({ error }) => { if (error) return showToast('تعذر التنفيذ: ' + error.message, 'bg-rose-800'); showToast('تم'); await load(); };
+  window.addArea = async () => { const name = document.getElementById('area-name').value.trim(); if (name) done(await db.from('delivery_areas').insert({ name })); };
+  window.toggleArea = async (id, on) => done(await db.from('delivery_areas').update({ active: on }).eq('id', id));
+  window.renameArea = async (id) => { const name = prompt('الاسم الجديد', areas.find(a => a.id === id)?.name); if (name?.trim()) done(await db.from('delivery_areas').update({ name: name.trim() }).eq('id', id)); };
+  window.removeArea = async id => { if (confirm('حذف البلد؟')) done(await db.from('delivery_areas').delete().eq('id', id)); };
+  window.storeDeleteItem = async id => {
+    if (!confirm('حذف الصنف نهائياً؟')) return;
+    const { error } = await db.from('menu_items').delete().eq('id', id);
+    if (error) return showToast('تعذر الحذف: ' + error.message, 'bg-rose-800');
+    showToast('تم الحذف'); fetchAllData();
+  };
+
+  const plainConfirm = confirmOrderDirect;
+  confirmOrderDirect = async () => {
+    const input = document.getElementById('cust-addr');
+    if (!input || !active().length) return plainConfirm();
+    if (!chosen) return showToast('اختر بلد التوصيل', 'bg-rose-800');
+    const addr = input.value.split(' - ').filter((p, k) => k || !areas.some(a => a.name === p)).join(' - ').trim();
+    if (!addr) return showToast('أدخل عنوان التوصيل', 'bg-rose-800');
+    input.value = chosen + ' - ' + addr;
+    return plainConfirm();
+  };
+
+  const plainRender = render;
+  render = () => {
+    plainRender();
+    if (state.loading) return;
+    const route = getRouteInfo().route, app = document.getElementById('app'), main = app.querySelector('main');
+    if (route === 'customer') {
+      const input = document.getElementById('cust-addr');
+      if (input && active().length) input.insertAdjacentHTML('beforebegin', select());
+      if (main && active().length) main.insertAdjacentHTML('afterbegin', `<div class="max-w-xs">${select()}</div>`);
+    }
+    if (route === 'store' && state.session) app.querySelectorAll('button[onclick^="editItem(\'"]').forEach(b => {
+      const id = b.getAttribute('onclick').split("'")[1];
+      if (id) b.insertAdjacentHTML('afterend', `<button class="${BTN} bg-rose-900" onclick="storeDeleteItem('${id}')">حذف</button>`);
+    });
+    if (route === 'admin' && isAdminSession() && state.adminTab === 'settings' && main) main.insertAdjacentHTML('afterbegin', `
+      <section class="border border-[#DCE5E0] rounded-3xl p-5 max-w-xl"><h2 class="text-lg font-extrabold mb-3">بلدان التوصيل</h2>
+        <div class="flex gap-2 mb-3"><input id="area-name" class="${IN}" placeholder="اسم البلد"><button class="${BTN} bg-[#0B6B3A]" onclick="addArea()">إضافة</button></div>
+        ${areas.map(a => `<div class="flex justify-between items-center border-b py-2"><b>${esc(a.name)}</b><span class="flex gap-1"><button class="${BTN} ${a.active ? 'bg-emerald-900' : 'bg-stone-500'}" onclick="toggleArea(${a.id}, ${!a.active})">${a.active ? 'مفعّل' : 'موقوف'}</button><button class="${BTN} bg-[#111614]" onclick="renameArea(${a.id})">تعديل</button><button class="${BTN} bg-rose-900" onclick="removeArea(${a.id})">حذف</button></span></div>`).join('') || '<p class="text-sm">لم تُضف بلدان بعد.</p>'}
+      </section>`);
+  };
+  load();
+})();
+</script>
 </body>
 </html>
