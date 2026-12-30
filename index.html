@@ -2065,5 +2065,45 @@
   render();
 })();
 </script>
+<script>
+(() => {
+  const SITE = 'https://talabati-ps.pages.dev';
+  document.head.appendChild(Object.assign(document.createElement('script'), {
+    src: 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+    onload: () => render()
+  }));
+
+  // حافة بيضاء حول الباركود حتى يُقرأ بعد الطباعة
+  window.downloadQr = () => {
+    const src = document.querySelector('#qr-box canvas');
+    if (!src) return showToast('الباركود لم يجهز بعد', 'bg-rose-800');
+    const c = document.createElement('canvas'), pad = 80;
+    c.width = c.height = src.width + pad * 2;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(src, pad, pad);
+    Object.assign(document.createElement('a'), { href: c.toDataURL('image/png'), download: 'talabati-qr.png' }).click();
+  };
+
+  const plainRender = render;
+  render = () => {
+    plainRender();
+    if (state.loading || getRouteInfo().route !== 'admin' || !isAdminSession() || !window.QRCode) return;
+    const main = document.querySelector('#app main');
+    if (!main) return;
+    main.insertAdjacentHTML('afterbegin', `
+      <section class="border border-[#DCE5E0] bg-white rounded-3xl p-5 flex flex-wrap items-center gap-5">
+        <div id="qr-box" class="bg-white p-2"></div>
+        <div><h2 class="text-lg font-extrabold">باركود الموقع</h2>
+          <p class="text-sm my-2" dir="ltr">${SITE}</p>
+          <button class="bg-[#0B6B3A] text-white rounded-full px-5 py-2 text-xs font-extrabold" onclick="downloadQr()">تنزيل للطباعة</button></div>
+      </section>`);
+    const box = document.getElementById('qr-box');
+    new QRCode(box, { text: SITE, width: 640, height: 640, correctLevel: QRCode.CorrectLevel.H });
+    box.querySelectorAll('canvas,img').forEach(e => { e.style.width = e.style.height = '160px'; });
+  };
+  render();
+})();
+</script>
 </body>
 </html>
